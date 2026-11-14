@@ -137,6 +137,9 @@ body[data-role=klokke] .wrap{max-width:none;padding:calc(env(safe-area-inset-top
 .jring.tv .trk,.jring.tv .prg{stroke-width:12}
 .tvnum.cd{font-size:min(32vmin,320px)}
 .tvnum.cd.done{font-size:min(10vmin,96px)}
+.jtoggle{position:fixed;left:14px;bottom:calc(env(safe-area-inset-bottom) + 14px);z-index:30;border:2px solid var(--ink);background:var(--cream);color:var(--ink);border-radius:999px;padding:10px 16px;font:800 14px 'Space Grotesk',sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(43,18,64,.18)}
+.jtoggle.on{background:var(--ink);color:var(--mustard)}
+body.hasj .wrap{padding-bottom:84px}
 .tvbtns{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 14px);display:flex;gap:8px;opacity:.45}
 .tvbtns:hover,.tvbtns.solid{opacity:1}
 .tgl{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
@@ -306,7 +309,7 @@ const SB='https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/';
 const KEY='sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW';
 const H={apikey:KEY,'Content-Type':'application/json'};
 const LKEY='gulbolle_v2';
-const BUILD='20261110002807';
+const BUILD='20261114194244';
 const RTYPES={
   forklar:{key:'forklar',name:'Forklar',verb:'forklare',does:'forklarer',col:'Forkl.',rule:'Forklar med ord, men ikke si selve ordet.',award:['🗣️','Beste forklarer']},
   mime:{key:'mime',name:'Mime',verb:'mime',does:'mimer',col:'Mime',rule:'Ingen ord og ingen lyder. Bare miming.',award:['🕺','Beste mimer']},
@@ -345,13 +348,19 @@ function myTurn(){return MODE==='local'||S.turnDev===DEV}
 function sentKey(){return 'gb_sent_'+ROOM+(S.gen?'_'+S.gen:'')+'_'+(S.parti||1)}
 function roleKey(){return 'gb_role_'+ROOM+(S&&S.gen?'_'+S.gen:'')}
 function setRole(r){
-  if(r==='dommer'&&ls('gb_judge_ok')!=='1'){
+  if((r==='dommer'||r==='tvdommer')&&ls('gb_judge_ok')!=='1'){
     const pw=prompt('Passord for dommer:');
     if(pw==null)return;
     if(pw.trim().toLowerCase()!=='gutta'){toast('Feil passord');return}
     ls('gb_judge_ok','1');
   }
-  ROLE=r;if(MODE==='online')ls(roleKey(),r);closeSheet('menu');render()}
+  ROLE=r;JPANEL=false;if(MODE==='online')ls(roleKey(),r);closeSheet('menu');render()}
+/* TV + dommer på samme skjerm: TV-visning som standard, dommerpanelet slås av og på */
+let JPANEL=false,LASTPH=null;
+function eRole(){return ROLE==='tvdommer'?(JPANEL?'dommer':'klokke'):ROLE}
+function isJudge(){return ROLE==='dommer'||ROLE==='tvdommer'}
+function isTVdev(){return ROLE==='klokke'||ROLE==='tvdommer'}
+function toggleJ(v){JPANEL=v==null?!JPANEL:v;window.scrollTo(0,0);render()}
 function leftOf(s){const t=s&&s.timer;if(!t)return null;return t.running?t.endsAt-Date.now():(t.left??null)}
 function fmt(ms){if(ms==null)return '';const s=Math.max(0,Math.ceil(ms/1000));return s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s)}
 
@@ -463,7 +472,7 @@ let SOUND=ls('gb_sound')!=='0',AC=null;
 function unlockAudio(){
   if(!SOUND)return;
   try{if('audioSession' in navigator)navigator.audioSession.type='playback'}catch(e){}
-  try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume().then(()=>{if(ROLE==='klokke')render()}).catch(()=>{})}catch(e){}
+  try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state!=='running')AC.resume().then(()=>{if(eRole()==='klokke')render()}).catch(()=>{})}catch(e){}
 }
 document.addEventListener('touchend',unlockAudio,{passive:true});document.addEventListener('click',unlockAudio);
 function tone(f,d,v=.25,type='square',delay=0){
@@ -489,7 +498,7 @@ function clockTick(){
       if(sec>=1&&sec<=5&&sec!==lastSec){lastSec=sec;beep()}
       if(left<=0){
         if(hornKey!==S.timer.endsAt){hornKey=S.timer.endsAt;horn();buzz([250,120,250])}
-        if(myTurn()||(ROLE==='dommer'&&left<-2500))doTimeUp(false);
+        if(myTurn()||(isJudge()&&left<-2500))doTimeUp(false);
       }
     }
   }
@@ -504,7 +513,7 @@ function clockTick(){
           if(el.dataset.snd==='aw'){tone(659,.22,.25,'triangle');tone(988,.4,.25,'triangle',.12)}
           if(el.dataset.snd==='win'){[523,659,784,1047].forEach((f,i)=>tone(f,.35,.25,'triangle',i*.14));buzz([80,60,80,60,200])}}}
     });
-    if(ROLE!=='klokke'&&!FINAL_SHOWN&&revealDone()){FINAL_SHOWN=true;render()}
+    if(eRole()!=='klokke'&&!FINAL_SHOWN&&revealDone()){FINAL_SHOWN=true;render()}
   }
   if(S.phase==='summary'&&S.steal&&S.steal.open&&S.steal.endsAt){
     const left=S.steal.endsAt-Date.now();
@@ -551,13 +560,14 @@ function view(){
   if(!MODE)return vHome();
   if(S.phase==='setup')return vSetup();
   if(S.phase==='words'&&HOSTSETUP&&MODE==='online')return vHostSetup();
-  if(S.phase==='words'&&ROLE==='klokke'&&MODE==='online')return vTvLobby();
-  if(S.phase==='words')return MODE==='local'?vLocalWords():((ls(sentKey())&&!EXTRA)?vLobby():vWordForm());
-  if(S.phase==='final')return ROLE==='klokke'?vClockFinal():vFinal();
+  const er=eRole();
+  if(S.phase==='words'&&er==='klokke'&&MODE==='online')return vTvLobby();
+  if(S.phase==='words')return MODE==='local'?vLocalWords():(((ls(sentKey())||ROLE==='tvdommer')&&!EXTRA)?vLobby():vWordForm());
+  if(S.phase==='final')return er==='klokke'?vClockFinal():vFinal();
   if(!ROLE)return vRole();
-  if(ROLE==='dommer')return vJudge();
-  if(ROLE==='tilskuer')return vAudience();
-  if(ROLE==='klokke')return vClock();
+  if(er==='dommer')return vJudge();
+  if(er==='tilskuer')return vAudience();
+  if(er==='klokke')return vClock();
   return vScene();
 }
 function render(){
@@ -565,12 +575,14 @@ function render(){
   app.querySelectorAll('input[id]').forEach(i=>keep[i.id]=i.value);
   const ae=document.activeElement;if(ae&&ae.id&&app.contains(ae)){focusId=ae.id;try{sel=ae.selectionStart}catch(e){}}
   if(S&&S.phase!=='final'){REVEAL_SKIP=false;FINAL_SHOWN=false}
-  app.innerHTML=view();
+  const ph=S&&S.phase;if(ROLE==='tvdommer'&&ph!==LASTPH&&(ph==='turn'||ph==='final'))JPANEL=false;LASTPH=ph;
+  app.innerHTML=view()+(ROLE==='tvdommer'&&S&&MODE?`<button class="jtoggle${JPANEL?' on':''}" onclick="toggleJ()">${JPANEL?'📺 Tilbake til TV':'⚖️ Dommer'}</button>`:'');
+  document.body.classList.toggle('hasj',ROLE==='tvdommer'&&JPANEL);
   for(const id in keep){const el=$(id);if(el&&(el.dataset.keep!=='0'||id===focusId))el.value=keep[id]}
   if(focusId){const el=$(focusId);if(el){el.focus();try{el.setSelectionRange(sel,sel)}catch(e){}}}
-  document.body.dataset.role=(MODE&&S&&!['words','setup'].includes(S.phase)&&(S.phase!=='final'||ROLE==='klokke')&&ROLE)||'';
-  if(ROLE==='klokke'&&S)tvTurnSounds();
-  if(ROLE==='klokke'&&S){const tv=app.querySelector('.tv');const k=[S.phase,S.round,S.teamIdx,!!(S.steal&&S.steal.open),!!S.teamsDrawn,S.revealStep||0].join('|');if(tv&&TVKEY&&k!==TVKEY)tv.classList.add('enter');TVKEY=k}
+  document.body.dataset.role=(MODE&&S&&!['words','setup'].includes(S.phase)&&(S.phase!=='final'||eRole()==='klokke')&&eRole())||'';
+  if(isTVdev()&&S)tvTurnSounds();
+  if(eRole()==='klokke'&&S){const tv=app.querySelector('.tv');const k=[S.phase,S.round,S.teamIdx,!!(S.steal&&S.steal.open),!!S.teamsDrawn,S.revealStep||0].join('|');if(tv&&TVKEY&&k!==TVKEY)tv.classList.add('enter');TVKEY=k}
   fitWord();clockTick();setupPad();paintViews();
   keepAwake(!!(S&&MODE&&!['words','setup','final'].includes(S.phase)));
 }
@@ -660,7 +672,8 @@ function vWordForm(){
   <div class="count"><b id="lcount">${slipCount()}</b><span>lapper i bollen så langt</span></div>
   <div class="spacer"></div>
   ${EXTRA?'<button class="btn ghost" onclick="EXTRA=false;TOPUP=0;render()">Avbryt</button>':`<button class="btn ghost" onclick="ls(sentKey(),'1');render()">Jeg har allerede skrevet lapper</button>
-  <button class="btn ghost" style="margin-top:0" onclick="setRole('klokke')">🖥️ Denne skjermen er TV-en</button>`}`;
+  <button class="btn ghost" style="margin-top:0" onclick="setRole('klokke')">🖥️ Denne skjermen er TV-en</button>
+  <button class="btn ghost" style="margin-top:0" onclick="setRole('tvdommer')">📺 TV og dommer på denne skjermen</button>`}`;
 }
 function readName(){
   if(!S.useNames)return '';
@@ -678,7 +691,7 @@ function sendWords(){
   toast(got.length+' '+(got.length===1?'lapp':'lapper')+' i bollen!');document.activeElement&&document.activeElement.blur();
 }
 function isHost(){return MODE==='online'&&S&&ls('gb_host_'+ROOM+'_'+(S.gen||''))==='1'}
-function canEdit(){return MODE==='local'||ROLE==='dommer'}
+function canEdit(){return MODE==='local'||isJudge()}
 function vHostSetup(){
   return header(false)+`<span class="pill">Kode ${ROOM}</span>
   <h1 style="margin-top:12px">Nytt spill</h1>
@@ -687,6 +700,7 @@ function vHostSetup(){
   <button class="btn outline" onclick="shareLink()">Del lenken</button>
   <div class="spacer"></div>
   <button class="btn outline" onclick="HOSTSETUP=false;setRole('klokke')">🖥️ Denne skjermen er TV-en</button>
+  <button class="btn outline" onclick="HOSTSETUP=false;setRole('tvdommer')">📺 TV og dommer på denne skjermen</button>
   <button class="btn primary" onclick="HOSTSETUP=false;render()">Videre: skriv dine lapper</button>`;
 }
 let QR_LOADING=false;
@@ -979,6 +993,7 @@ function vRole(){
   <button class="role" onclick="setRole('scene')"><span class="em">🎤</span><span><b>Performer</b><span>Mobilen, iPaden eller Macen den som skal forklare bruker. Bare ordet og to knapper.</span></span></button>
   <button class="role" onclick="setRole('dommer')"><span class="em">⚖️</span><span><b>Dommer 🔒</b><span>Krever passord. Fikser lapper etter turen: diskvalifiser, slett eller rett skrivefeil. Ser aldri lapper som ikke er tatt.</span></span></button>
   <button class="role" onclick="setRole('klokke')"><span class="em">🖥️</span><span><b>TV</b><span>Macen koblet til TV-en. Viser klokka stort, poengtavla mellom turene og prisene til slutt.</span></span></button>
+  <button class="role" onclick="setRole('tvdommer')"><span class="em">📺</span><span><b>TV + dommer 🔒</b><span>Bare én Mac eller iPad? Den viser TV-en, og du åpner dommerpanelet med knappen nede i hjørnet (eller tasten D).</span></span></button>
   <button class="role" onclick="setRole('tilskuer')"><span class="em">👀</span><span><b>Tilskuer</b><span>Ser poeng, klokke og hvem som spiller.</span></span></button>`;
 }
 
@@ -1282,7 +1297,7 @@ function vAudience(){
 /* ---------- FINAL ---------- */
 function vFinal(){
   if(!revealDone()&&!REVEAL_SKIP){
-    if(ROLE==='dommer'){const {P,n,st}=curStep();const nx=P.steps[n+1];
+    if(isJudge()){const {P,n,st}=curStep();const nx=P.steps[n+1];
       return header(false)+`<span class="pill">⚖️ Dommer · Finalen</span>
       <h1 style="margin-top:12px">Du styrer finalen</h1>
       <p class="lede">TV-en viser én ting om gangen. Trykk Neste når alle har sett det.</p>
@@ -1312,7 +1327,7 @@ function vFinal(){
 
 /* ---------- MENU ---------- */
 function openMenu(){
-  const R=[['scene','🎤 Performer'],['dommer','⚖️ Dommer'],['klokke','🖥️ TV'],['tilskuer','👀 Tilskuer']];
+  const R=[['scene','🎤 Performer'],['dommer','⚖️ Dommer'],['klokke','🖥️ TV'],['tvdommer','📺 TV + dommer'],['tilskuer','👀 Tilskuer']];
   $('menuPanel').innerHTML=`<h2>Meny</h2>
     <p class="label" style="margin:16px 0 0">Denne skjermen er</p>
     <div class="row2">${R.map(([k,l])=>`<button class="btn ${ROLE===k?'primary':'outline'}" onclick="setRole('${k}')">${l}</button>`).join('')}</div>
@@ -1378,7 +1393,13 @@ addEventListener('resize',()=>{if($('pad'))paintStrokes($('pad'),PAD_STROKES,nul
 
 /* ---------- KEYBOARD (scene on Mac / iPad with keyboard) ---------- */
 document.addEventListener('keydown',e=>{
-  if(S&&ROLE==='klokke'&&S.phase==='final'&&!e.metaKey&&!e.ctrlKey){
+  if(S&&ROLE==='tvdommer'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+    const tag=(document.activeElement&&document.activeElement.tagName)||'';
+    if(tag!=='INPUT'&&tag!=='TEXTAREA'&&!$('menu').classList.contains('open')){
+      if(e.key==='d'||e.key==='D'){e.preventDefault();toggleJ();return}
+      if(e.key==='Escape'&&JPANEL){e.preventDefault();toggleJ(false);return}
+      if((e.key==='p'||e.key==='P')&&S.phase==='turn'&&S.timer){e.preventDefault();S.timer.running?tPause():tResume();return}}}
+  if(S&&eRole()==='klokke'&&S.phase==='final'&&!e.metaKey&&!e.ctrlKey){
     if(e.key===' '||e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();revealMove(1)}else if(e.key==='ArrowLeft'){e.preventDefault();revealMove(-1)}return}
   if(!S||ROLE!=='scene'||e.metaKey||e.ctrlKey||e.altKey)return;
   const tag=(document.activeElement&&document.activeElement.tagName)||'';if(tag==='INPUT'||tag==='TEXTAREA')return;
