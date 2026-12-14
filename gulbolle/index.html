@@ -55,6 +55,8 @@ h2{font-size:22px;font-weight:800}
 .good{background:var(--green);color:#fff}
 .bad{background:transparent;box-shadow:inset 0 0 0 2px var(--red);color:var(--red)}
 .spacer{flex:1}
+.statsbadge{align-self:flex-start;margin:16px 0 0;font:600 12px 'Space Grotesk',sans-serif;color:var(--ink);opacity:.6;background:rgba(255,246,220,.7);padding:5px 10px;border-radius:999px}
+.statsbadge b{font-weight:800}
 .count{display:flex;align-items:center;gap:14px;padding:16px 18px;background:var(--yellow-soft);border-radius:18px;margin-top:16px}
 .count b{font-family:"Bricolage Grotesque",sans-serif;font-size:34px;line-height:1}
 .count span{color:var(--muted);font-weight:600;line-height:1.3}
@@ -309,7 +311,7 @@ const SB='https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/';
 const KEY='sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW';
 const H={apikey:KEY,'Content-Type':'application/json'};
 const LKEY='gulbolle_v2';
-const BUILD='20261114194244';
+const BUILD='20261214201110';
 const RTYPES={
   forklar:{key:'forklar',name:'Forklar',verb:'forklare',does:'forklarer',col:'Forkl.',rule:'Forklar med ord, men ikke si selve ordet.',award:['🗣️','Beste forklarer']},
   mime:{key:'mime',name:'Mime',verb:'mime',does:'mimer',col:'Mime',rule:'Ingen ord og ingen lyder. Bare miming.',award:['🕺','Beste mimer']},
@@ -428,7 +430,7 @@ async function createRoom(){
       catch(e){if(e.status!==409)throw e}
       // the code was used before: offer to start a fresh game on it
       if(!confirm('Koden '+raw+' er brukt før. Starte et nytt spill på den? Det gamle spillet med denne koden forsvinner.')){BUSY=false;render();return}
-      const cur=await api(`gulbolle_rom?kode=eq.${raw}&select=versjon`);const v=cur&&cur[0]?cur[0].versjon:0;
+      const cur=await api(`gulbolle_rom?kode=eq.${raw}&select=versjon,st:state->stats`);const v=cur&&cur[0]?cur[0].versjon:0;if(cur&&cur[0]&&cur[0].st)st.stats=cur[0].st;
       const j=await api(`gulbolle_rom?kode=eq.${raw}&versjon=eq.${v}`,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify({state:st,versjon:v+1})});
       if(!j||!j.length)throw new Error('Noen andre endret spillet akkurat nå, prøv igjen');
       BUSY=false;HOSTSETUP=true;ls('gb_host_'+raw+'_'+st.gen,'1');enterRoom(raw,st,v+1);return;
@@ -591,6 +593,7 @@ addEventListener('resize',fitWord);
 
 /* ---------- HOME ---------- */
 function vHome(){
+  loadStats();
   const last=ls('gb_room');let local=null;try{local=JSON.parse(ls(LKEY))}catch(e){}
   return header(false)+`
   <h1>Gul bolle</h1>
@@ -606,7 +609,7 @@ function vHome(){
     ${last?`<button class="btn ghost" onclick="joinRoom('${esc(last)}')">Fortsett spill ${esc(last)}</button>`:''}</div>
   <div class="spacer"></div>
   ${local&&local.phase?'<button class="btn ghost" onclick="resumeLocal()">Fortsett spillet på denne mobilen</button>':''}
-  <button class="btn ghost" onclick="startLocal()">Spill på én mobil (uten nett)</button>`;
+  <button class="btn ghost" onclick="startLocal()">Spill på én mobil (uten nett)</button>${statsBadge()}`;
 }
 function startLocal(){MODE='local';ROLE='scene';S=freshState();S.phase='setup';ls(LKEY,JSON.stringify(S));render()}
 function resumeLocal(){try{S=JSON.parse(ls(LKEY))}catch(e){}if(S){MODE='local';ROLE='scene';render()}}
@@ -799,6 +802,21 @@ function buildWords(s){
   if(gone>0)setTimeout(()=>toast(gone+(gone===1?' duplikat':' duplikater')+' fjernet'),50);
 }
 function players(s){const seen=new Set(),out=[];(s.slips||[]).forEach(x=>{const n=(x.by||'').trim(),k=n.toLowerCase();if(n&&!seen.has(k)){seen.add(k);out.push(n)}});return out}
+/* ---------- STATISTIKK (summeres over alle rom) ---------- */
+function bump(s,k,n=1){s.stats=s.stats||{};s.stats[k]=(s.stats[k]||0)+n}
+let STATS=null,STATS_AT=0;
+async function loadStats(){
+  if(Date.now()-STATS_AT<60000)return;STATS_AT=Date.now();
+  try{const rows=await api('gulbolle_rom?select=st:state->stats,ph:state->>phase,rd:state->>round,sl:state->slips');
+    const t={spill:0,runder:0,spillere:0,rom:rows.length};
+    rows.forEach(r=>{
+      if(r.st&&r.st.spill){t.spill+=r.st.spill||0;t.runder+=r.st.runder||0;t.spillere+=r.st.spillere||0;return}
+      if(['words','setup'].includes(r.ph))return; // eldre rom uten teller: anslå fra spillet som ligger der
+      t.spill++;t.runder+=(+r.rd||0)+(r.ph==='final'?1:0);t.spillere+=players({slips:r.sl||[]}).length});
+    STATS=t;if(!MODE)render()}catch(e){STATS_AT=0}
+}
+function statsBadge(){if(!STATS)return '';const f=n=>n.toLocaleString('nb-NO');
+  return `<div class="statsbadge" title="${f(STATS.rom)} spillrom laget">🥣 <b>${f(STATS.spill)}</b> spill · <b>${f(STATS.runder)}</b> runder · <b>${f(STATS.spillere)}</b> spillere</div>`}
 function members(i,s=S){const r=s.roster||{};return players(s).filter(n=>r[n]===i)}
 function ensureRoster(s){
   s.roster=s.roster||{};const T=s.teams.length,ps=players(s);
@@ -821,7 +839,7 @@ function beginGame(s){s.finalAt=null;
   const del=s.deleted||[];const keep=s.words.map((_,i)=>i).filter(i=>!del.includes(i));
   s.words=keep.map(i=>s.words[i]);s.wordBy=keep.map(i=>(s.wordBy||[])[i]||[]);s.deleted=[];
   if(s.useNames){ensureRoster(s);s.teamsDrawn=true}s.expIdx=s.teams.map(()=>0);
-  s.seen=[];s.history=[];s.rounds=roundKeys(s).slice();s.scores=s.teams.map(()=>s.rounds.map(()=>0));s.round=0;s.teamIdx=0;s.carry=false;s.carryLeft=0;s.dur=s.dur||60;fillBowl(s);s.phase='ready';
+  bump(s,'spill');bump(s,'spillere',players(s).length);s.seen=[];s.history=[];s.rounds=roundKeys(s).slice();s.scores=s.teams.map(()=>s.rounds.map(()=>0));s.round=0;s.teamIdx=0;s.carry=false;s.carryLeft=0;s.dur=s.dur||60;fillBowl(s);s.phase='ready';
 }
 function draw(s){
   if(!s.bowl.length){s.current=null;return}
@@ -886,13 +904,13 @@ function archiveTurn(s){
   (s.history=s.history||[]).push({team:s.teamIdx,round:s.round,exp:s.turnExp||null,got:(s.turnGot||[]).slice(),skipped:(s.turnSkipped||[]).slice(),stolen,takes});
 }
 function nextTurn(){const ti=S.teamIdx;act(s=>{if(s.phase!=='summary'||s.teamIdx!==ti)return;snap(s,'Neste lag');archiveTurn(s);advanceExp(s,ti);s.teamIdx=nextTeam(ti);resetTurn(s);s.phase='ready'})}
-function nextRound(carry){const rd=S.round;act(s=>{if(s.phase!=='summary'||s.round!==rd||s.bowl.length)return;snap(s,'Neste runde');archiveTurn(s);s.round++;fillBowl(s);
+function nextRound(carry){const rd=S.round;act(s=>{if(s.phase!=='summary'||s.round!==rd||s.bowl.length)return;snap(s,'Neste runde');archiveTurn(s);bump(s,'runder');s.round++;fillBowl(s);
   s.carry=!!carry&&s.carryLeft>1000;if(!s.carry){s.carryLeft=0;advanceExp(s,s.teamIdx);s.teamIdx=nextTeam(s.teamIdx)}s.phase='ready'})}
-function toFinal(){act(s=>{if(s.phase==='summary'&&!s.bowl.length){snap(s,'Se resultatet');archiveTurn(s);s.finalAt=Date.now();s.revealStep=0;s.revealAt=Date.now();s.phase='final'}})}
+function toFinal(){act(s=>{if(s.phase==='summary'&&!s.bowl.length){snap(s,'Se resultatet');archiveTurn(s);bump(s,'runder');s.finalAt=Date.now();s.revealStep=0;s.revealAt=Date.now();s.phase='final'}})}
 function endRoundEarly(){
   closeSheet('menu');if(!S||['setup','words','final'].includes(S.phase))return;
   if(!confirm('Avslutte runde '+(S.round+1)+' nå? Lappene som er igjen teller ikke.'))return;
-  const rd=S.round;act(s=>{if(s.round!==rd)return;snap(s,'Avslutt runden');if(s.phase==='summary'){archiveTurn(s);advanceExp(s,s.teamIdx)}if(!isLastRound(s)){s.round++;fillBowl(s);s.carry=false;s.carryLeft=0;s.teamIdx=nextTeam(s.teamIdx);s.phase='ready'}else{s.finalAt=Date.now();s.revealStep=0;s.revealAt=Date.now();s.phase='final'}});
+  const rd=S.round;act(s=>{if(s.round!==rd)return;snap(s,'Avslutt runden');if(s.phase==='summary'){archiveTurn(s);advanceExp(s,s.teamIdx)}bump(s,'runder');if(!isLastRound(s)){s.round++;fillBowl(s);s.carry=false;s.carryLeft=0;s.teamIdx=nextTeam(s.teamIdx);s.phase='ready'}else{s.finalAt=Date.now();s.revealStep=0;s.revealAt=Date.now();s.phase='final'}});
 }
 function rematch(){
   if(!confirm('Revansj? Alle skriver nye lapper, og dommeren trekker nye lag.'))return;
