@@ -72,6 +72,21 @@ function runLayout(cards) {
 const layout = (type, cards) => type === "set" ? setLayout(cards) : runLayout(cards);
 const canAdd = (meld, card) => !!layout(meld.type, meld.cards.concat([card]));
 
+/* ---------- Sorting a hand ---------- */
+
+// Star-only rounds: by number, suit doesn't matter. Rounds with stripes: by suit,
+// alternating black and red (♠ ♥ ♣ ♦), then by number. Jokers and twos always last.
+const SUIT_ORDER = [0, 1, 3, 2];
+function sortHand(hand, round) {
+  const starsOnly = !ROUNDS[round].t;
+  const key = c => {
+    if (isWild(c)) return 1000 + (c.r === 0 ? 10 : 0) + Math.max(c.s, 0);
+    const r = c.r === 1 ? 14 : c.r;
+    return starsOnly ? r * 10 + SUIT_ORDER.indexOf(c.s) : SUIT_ORDER.indexOf(c.s) * 100 + r;
+  };
+  return hand.slice().sort((a, b) => key(a) - key(b));
+}
+
 /* ---------- Finding the round's contract in a hand ---------- */
 
 function candidates(type, cards) {
@@ -226,7 +241,7 @@ function nextRound(g, rnd) {
 
 const api = {
   SUITS, RED, RANKS, ROUNDS, cardsFor, isWild, points, label, newDeck, shuffle,
-  setLayout, runLayout, layout, canAdd, findContract,
+  setLayout, runLayout, layout, canAdd, findContract, sortHand,
   newGame, newRound, nextRound, draw, layDown, layOff, discard, current, total
 };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Rummy = api;
