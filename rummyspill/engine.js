@@ -15,7 +15,7 @@ const ROUNDS = [
 const cardsFor = (round, nPlayers) => nPlayers >= 3 ? 10 : ROUNDS[round].cards;
 
 const isWild = c => c.r === 0 || c.r === 2;
-const points = c => (c.r === 0 || c.r === 2) ? 25 : c.r === 1 ? 15 : c.r >= 10 ? 10 : 5;
+const points = c => (c.r === 0 || c.r === 2) ? 20 : c.r === 1 ? 15 : c.r >= 10 ? 10 : 5;
 const label = c => c.r === 0 ? "Joker" : RANKS[c.r] + SUITS[c.s];
 
 function shuffle(a, rnd) {
