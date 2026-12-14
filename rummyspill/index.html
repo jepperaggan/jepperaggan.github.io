@@ -260,8 +260,16 @@ const seatOf = () => S && S.seats ? S.seats.findIndex(x => x.dev === DEV) : -1;
 const roleKey = () => "rs_role_" + ROOM + "_" + (S && S.gen);
 
 /* ===== Supabase: every change is an operation; on conflict, refetch and re-apply ===== */
+// Network hiccups ("Load failed" in Safari) are retried a few times before giving up.
 async function api(path, opt = {}) {
-  const r = await fetch(SB + path, { ...opt, headers: { ...H, ...(opt.headers || {}) } });
+  let r;
+  for (let attempt = 0; ; attempt++) {
+    try { r = await fetch(SB + path, { ...opt, cache: "no-store", headers: { ...H, ...(opt.headers || {}) } }); break; }
+    catch (e) {
+      if (attempt >= 3) { const er = new Error("Fikk ikke kontakt med serveren. Sjekk nettet og prøv igjen."); er.network = true; throw er; }
+      await new Promise(res => setTimeout(res, 400 * (attempt + 1)));
+    }
+  }
   const txt = await r.text(); let body = null; try { body = txt ? JSON.parse(txt) : null; } catch (e) {}
   if (!r.ok) { const e = new Error((body && body.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
   return body;
@@ -315,7 +323,7 @@ async function createRoom(asBord) {
       } catch (e) { if (e.status === 409) continue; throw e; }
     }
     throw new Error("Fant ingen ledig kode");
-  } catch (e) { BUSY = false; render(); toast("Klarte ikke å lage spill: " + e.message); }
+  } catch (e) { BUSY = false; render(); toast(e.network ? e.message : "Klarte ikke å lage spill: " + e.message); }
 }
 async function joinRoom(code, asBord) {
   code = (code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -326,7 +334,7 @@ async function joinRoom(code, asBord) {
     BUSY = false;
     if (!j.length || !j[0].state || j[0].state.app !== "rummy") { render(); toast("Fant ikke rummyspillet " + code); return; }
     enterRoom(code, j[0].state, j[0].versjon, asBord ? "bord" : null);
-  } catch (e) { BUSY = false; render(); toast("Nettfeil: " + e.message); }
+  } catch (e) { BUSY = false; render(); toast(e.network ? e.message : "Nettfeil: " + e.message); }
 }
 function enterRoom(code, st, ver, role) {
   ROOM = code; S = st; VER = ver; OPS = []; SEL.clear();
