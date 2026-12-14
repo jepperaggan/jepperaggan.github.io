@@ -807,7 +807,7 @@ function bump(s,k,n=1){s.stats=s.stats||{};s.stats[k]=(s.stats[k]||0)+n}
 let STATS=null,STATS_AT=0;
 async function loadStats(){
   if(Date.now()-STATS_AT<60000)return;STATS_AT=Date.now();
-  try{const rows=await api('gulbolle_rom?select=st:state->stats,ph:state->>phase,rd:state->>round,sl:state->slips');
+  try{const rows=await api('gulbolle_rom?select=st:state->stats,ph:state->>phase,rd:state->>round,sl:state->slips&state->>app=is.null');
     const t={spill:0,runder:0,spillere:0,rom:rows.length};
     rows.forEach(r=>{
       if(r.st&&r.st.spill){t.spill+=r.st.spill||0;t.runder+=r.st.runder||0;t.spillere+=r.st.spillere||0;return}
