@@ -220,6 +220,8 @@ td .mini{border:0;background:var(--field);border-radius:8px;width:26px;height:26
 .padtools{position:absolute;top:10px;right:10px;display:flex;gap:6px;z-index:2}
 .padtools button{border:2px solid var(--ink);background:var(--cream);color:var(--ink);border-radius:999px;padding:7px 12px;font:700 13px 'Space Grotesk',sans-serif;cursor:pointer}
 .padtools button:active{background:var(--ink);color:var(--mustard)}
+body[data-role=scene],body[data-role=scene] *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.padwrap{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .padwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .pauseover{position:absolute;inset:0;display:grid;place-items:center;background:rgba(43,18,64,.55);color:var(--mustard);font-family:Unbounded,sans-serif;font-weight:800;font-size:40px;pointer-events:none}
 .pausebar{margin-top:10px;text-align:center;background:var(--ink);color:var(--mustard);border-radius:14px;padding:12px;font-weight:800;font-family:Unbounded,sans-serif;font-size:14px}
@@ -311,7 +313,7 @@ const SB='https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/';
 const KEY='sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW';
 const H={apikey:KEY,'Content-Type':'application/json'};
 const LKEY='gulbolle_v2';
-const BUILD='20261214201110';
+const BUILD='20261220220040';
 const RTYPES={
   forklar:{key:'forklar',name:'Forklar',verb:'forklare',does:'forklarer',col:'Forkl.',rule:'Forklar med ord, men ikke si selve ordet.',award:['🗣️','Beste forklarer']},
   mime:{key:'mime',name:'Mime',verb:'mime',does:'mimer',col:'Mime',rule:'Ingen ord og ingen lyder. Bare miming.',award:['🕺','Beste mimer']},
@@ -423,7 +425,7 @@ async function createRoom(){
   if(BUSY)return;
   const raw=(($('newcode')||{}).value||'').trim().toUpperCase().replace(/\s+/g,'');
   if(raw&&!/^[A-Z0-9]{4,6}$/.test(raw)){toast(/[ÆØÅ]/.test(raw)?'Koden kan ikke ha Æ, Ø eller Å':'Koden må være 4–6 bokstaver eller tall');return}
-  BUSY=true;render();const st=freshState();st.gen=Math.random().toString(36).slice(2,8);
+  BUSY=true;render();const st=freshState();st.gen=Math.random().toString(36).slice(2,8);st.lang=lang();
   try{
     if(raw){
       try{await api('gulbolle_rom',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({kode:raw,state:st,versjon:0})});BUSY=false;HOSTSETUP=true;ls('gb_host_'+raw+'_'+st.gen,'1');enterRoom(raw,st,0);return}
@@ -465,7 +467,7 @@ function leaveGame(){
 }
 function shareLink(){
   const url=location.origin+location.pathname+'?r='+ROOM;
-  if(navigator.share)navigator.share({title:'Gul bolle',text:'Bli med i Gul bolle! Kode '+ROOM,url}).catch(()=>{});
+  if(navigator.share)navigator.share({title:'Gul bolle',text:tr('Bli med i Gul bolle! Kode '+ROOM),url}).catch(()=>{});
   else{try{navigator.clipboard.writeText(url);toast('Lenken er kopiert')}catch(e){toast(url)}}
 }
 
@@ -553,10 +555,10 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&MODE)k
 /* ===== Render ===== */
 function header(game){
   let right;
-  if(game)right=`<div class="hdrbtns"><button class="iconbtn" onclick="toggleSound()" aria-label="Lyd">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button></div>`;
+  if(game)right=`<button class="iconbtn" onclick="toggleSound()" aria-label="Lyd">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button>`;
   else if(MODE==='online'&&ROOM)right=`<button class="iconbtn" onclick="shareLink()">Kode ${ROOM}</button>`;
   else right='<a class="iconbtn" href="../" style="display:flex;align-items:center;text-decoration:none">raggan.no</a>';
-  return `<div class="top"><span class="brand">${BOWL_SVG}Gul bolle</span>${right}</div>`;
+  return `<div class="top"><span class="brand">${BOWL_SVG}Gul bolle</span><div class="hdrbtns">${langBtn()}${right}</div></div>`;
 }
 function view(){
   if(!MODE)return vHome();
@@ -578,6 +580,7 @@ function render(){
   const ae=document.activeElement;if(ae&&ae.id&&app.contains(ae)){focusId=ae.id;try{sel=ae.selectionStart}catch(e){}}
   if(S&&S.phase!=='final'){REVEAL_SKIP=false;FINAL_SHOWN=false}
   const ph=S&&S.phase;if(ROLE==='tvdommer'&&ph!==LASTPH&&(ph==='turn'||ph==='final'))JPANEL=false;LASTPH=ph;
+  document.documentElement.lang=lang()==='en'?'en':'no';
   app.innerHTML=view()+(ROLE==='tvdommer'&&S&&MODE?`<button class="jtoggle${JPANEL?' on':''}" onclick="toggleJ()">${JPANEL?'📺 Tilbake til TV':'⚖️ Dommer'}</button>`:'');
   document.body.classList.toggle('hasj',ROLE==='tvdommer'&&JPANEL);
   for(const id in keep){const el=$(id);if(el&&(el.dataset.keep!=='0'||id===focusId))el.value=keep[id]}
@@ -714,7 +717,7 @@ function qrSvg(){
 }
 function vTvLobby(){
   const ps=players(S),n=slipCount();
-  const btns=`<div class="tvbtns"><button class="iconbtn" onclick="testSound()">Test lyd</button>${document.fullscreenEnabled||document.webkitFullscreenEnabled?'<button class="iconbtn" onclick="goFull()">Fullskjerm</button>':''}<button class="iconbtn" onclick="setRole(null)">Tilbake</button></div>`;
+  const btns=`<div class="tvbtns">${langBtn()}<button class="iconbtn" onclick="testSound()">Test lyd</button>${document.fullscreenEnabled||document.webkitFullscreenEnabled?'<button class="iconbtn" onclick="goFull()">Fullskjerm</button>':''}<button class="iconbtn" onclick="setRole(null)">Tilbake</button></div>`;
   const tap=(SOUND&&(!AC||AC.state!=='running')?'<p class="small">Trykk på skjermen for å slå på lyden</p>':'')+
     `<button class="btn outline" style="width:auto;padding:14px 26px;margin-top:3vmin" onclick="testSound()">🔊 Test lyden når tiden er ute</button>`;
   if(S.useNames&&S.teamsDrawn)return `<div class="tv">
@@ -791,7 +794,7 @@ function undoBatch(){act(s=>{const k=s.batches.pop();if(k)s.slips.splice(s.slips
 /* ---------- GAME ENGINE ---------- */
 function normWord(t){return String(t).normalize('NFKC').toLowerCase().replace(/[\s ]+/g,' ').replace(/^[\s"'«»]+|[\s"'«».!?,]+$/g,'')}
 function dedupe(list){const seen=new Set();return list.filter(t=>{const k=normWord(t);if(!k||seen.has(k))return false;seen.add(k);return true})}
-function resetTurn(s){s.draw=null;s.turnExp=null;s.turnStart=null;s.turnGot=[];s.turnSkipped=[];s.turnLog=[];s.steal=null;s.current=null;s.turnDev=null;s.timer=null}
+function resetTurn(s){s.draw=null;s.turnExp=null;s.turnStart=null;s.turnGot=[];s.turnSkipped=[];s.turnGiven=[];s.turnLog=[];s.steal=null;s.noMore=false;s.current=null;s.turnDev=null;s.timer=null}
 function fillBowl(s){const del=s.deleted||[];s.bowl=shuffle(s.words.map((_,i)=>i).filter(i=>!del.includes(i)));s.roundTaken={};s.roundSkipped={};resetTurn(s)}
 function buildWords(s){
   const map=new Map();s.words=[];s.wordBy=[];
@@ -841,11 +844,16 @@ function beginGame(s){s.finalAt=null;
   if(s.useNames){ensureRoster(s);s.teamsDrawn=true}s.expIdx=s.teams.map(()=>0);
   bump(s,'spill');bump(s,'spillere',players(s).length);s.seen=[];s.history=[];s.rounds=roundKeys(s).slice();s.scores=s.teams.map(()=>s.rounds.map(()=>0));s.round=0;s.teamIdx=0;s.carry=false;s.carryLeft=0;s.dur=s.dur||60;fillBowl(s);s.phase='ready';
 }
+/* a slip the team skipped never comes back in the same turn (it can come up for the next team) */
 function draw(s){
   if(!s.bowl.length){s.current=null;return}
-  const pool=s.bowl.filter(i=>i!==s.current);
-  s.current=pool.length?pool[Math.floor(Math.random()*pool.length)]:s.bowl[0];
+  const sk=s.turnSkipped||[];
+  let pool=s.bowl.filter(i=>i!==s.current&&!sk.includes(i));
+  if(!pool.length&&s.current!=null&&s.bowl.includes(s.current)&&!sk.includes(s.current))pool=[s.current];
+  s.current=pool.length?pool[Math.floor(Math.random()*pool.length)]:null;
+  if(s.current==null&&s.phase==='turn')endNoMore(s);
 }
+function endNoMore(s){s.carryLeft=0;s.timer={running:false,endsAt:null,left:0};s.current=null;s.steal=null;s.noMore=true;s.phase='summary'}
 function takeWord(s,w,team){s.seen=s.seen||[];if(!s.seen.includes(w))s.seen.push(w);s.bowl=s.bowl.filter(i=>i!==w);(s.roundTaken=s.roundTaken||{})[w]=team;s.scores[team][s.round]++}
 /* after a slip leaves the bowl mid-turn: draw the next one, or end the round */
 function afterRemove(s){
@@ -869,8 +877,8 @@ function correct(){
 }
 function skip(){
   if(!guard()||S.current==null)return;PAD_STROKES=[];const w=S.current;buzz(15);
-  act(s=>{if(s.phase!=='turn'||!s.bowl.includes(w))return;s.bowl=s.bowl.filter(i=>i!==w);(s.roundSkipped=s.roundSkipped||{})[w]=s.teamIdx;
-    (s.turnSkipped=s.turnSkipped||[]).push(w);s.draw=null;(s.turnLog=s.turnLog||[]).push({t:'skip',w,at:Date.now()});s.scores[s.teamIdx][s.round]--;afterRemove(s)});
+  act(s=>{if(s.phase!=='turn'||!s.bowl.includes(w))return;(s.roundSkipped=s.roundSkipped||{})[w]=s.teamIdx; // lappen blir liggende i bollen
+    (s.turnSkipped=s.turnSkipped||[]).push(w);s.draw=null;(s.turnLog=s.turnLog||[]).push({t:'skip',w,at:Date.now()});s.scores[s.teamIdx][s.round]--;draw(s)});
 }
 function undoLast(){
   if(!myTurn())return;
@@ -886,10 +894,44 @@ function doTimeUp(force){
 }
 function stopNow(){if(confirm('Stoppe turen nå?'))doTimeUp(true)}
 function steal(i){
+  const own=i===S.teamIdx;
   act(s=>{const st=s.steal;if(!st||!st.open)return;snap(s,i>=0?s.teams[i]+' tok den':'Ingen tok den');
-    if(i>=0&&s.bowl.includes(st.w)){takeWord(s,st.w,i);s.steal={w:st.w,open:false,by:i}}else s.steal={w:st.w,open:false,by:null}});
-  if(i>=0){buzz(30);toast(S.teams[i]+' stjal lappen!')}
+    if(i>=0&&s.bowl.includes(st.w)){takeWord(s,st.w,i);
+      if(i===s.teamIdx){(s.turnGot=s.turnGot||[]).push(st.w);(s.turnLog=s.turnLog||[]).push({t:'got',w:st.w,at:Date.now()});s.steal={w:st.w,open:false,by:null}}
+      else s.steal={w:st.w,open:false,by:i}}
+    else s.steal={w:st.w,open:false,by:null}});
+  if(i>=0){buzz(30);toast(own?S.teams[i]+' tok den!':S.teams[i]+' stjal lappen!')}
 }
+/* the judge can give any taken slip to another team, at any time */
+function creditOf(s,w,hi){
+  const H=s.history||[];
+  if(hi==null&&s.phase!=='final'){
+    if((s.turnGot||[]).includes(w))return {cur:true,kind:'got',team:s.teamIdx,rd:s.round};
+    if(s.steal&&s.steal.by!=null&&s.steal.w===w)return {cur:true,kind:'steal',team:s.steal.by,rd:s.round};
+    const g=(s.turnGiven||[]).find(x=>x.w===w);if(g)return {cur:true,kind:'given',team:g.by,rd:s.round};
+  }
+  const list=hi!=null?[hi]:H.map((_,i)=>i).reverse().filter(i=>H[i].round===s.round);
+  for(const i of list){const h=H[i];if(!h)continue;
+    if(h.got.includes(w))return {hi:i,kind:'got',team:h.team,rd:h.round};
+    if(h.stolen&&h.stolen.w===w)return {hi:i,kind:'stolen',team:h.stolen.by,rd:h.round};
+    const g=(h.given||[]).find(x=>x.w===w);if(g)return {hi:i,kind:'given',team:g.by,rd:h.round}}
+  return null;
+}
+function reassignS(s,w,to,hi){
+  const c=creditOf(s,w,hi);if(!c||c.team===to||!s.teams[to])return;
+  s.scores[c.team][c.rd]--;s.scores[to][c.rd]++;
+  if(c.rd===s.round&&(s.roundTaken||{})[w]!=null)s.roundTaken[w]=to;
+  if(c.cur){
+    if(c.kind==='got')rm(s.turnGot,w);else if(c.kind==='steal')s.steal.by=null;else s.turnGiven=s.turnGiven.filter(x=>x.w!==w);
+    if(to===s.teamIdx)(s.turnGot=s.turnGot||[]).push(w);else (s.turnGiven=s.turnGiven||[]).push({w,by:to});
+  }else{const h=s.history[c.hi];
+    if(c.kind==='got')rm(h.got,w);else if(c.kind==='stolen')h.stolen=null;else h.given=h.given.filter(x=>x.w!==w);
+    if(to===h.team)h.got.push(w);else (h.given=h.given||[]).push({w,by:to});
+  }
+}
+function reassign(w,to,hi){act(s=>reassignS(s,w,to,hi));closeSheet('wsheet');toast('Lappen er gitt til '+S.teams[to])}
+function giveHtml(w,hi){const c=creditOf(S,w,hi);if(!c)return '';
+  return `<p class="label" style="margin:4px 0 0">Gi lappen til et annet lag</p><div class="row2" style="margin-bottom:10px">${S.teams.map((t,i)=>i===c.team?'':`<button class="btn outline" onclick="reassign(${w},${i},${hi==null?'null':hi})">${esc(t)}</button>`).join('')}</div>`}
 function snap(s,label){const c=JSON.parse(JSON.stringify(s));delete c.undo;delete c.draw;s.undo={label,state:c}}
 function undoStep(){
   if(!S.undo)return;if(!confirm('Angre «'+S.undo.label+'»?'))return;
@@ -898,10 +940,10 @@ function undoStep(){
 function undoBtn(){return S.undo&&S.phase!=='turn'?`<button class="btn outline" onclick="undoStep()">↩ Angre: ${esc(S.undo.label)}</button>`:''}
 function archiveTurn(s){
   const st=s.steal;const stolen=st&&st.by!=null?{w:st.w,by:st.by}:null;
-  if(!s.turnDev&&!(s.turnGot||[]).length&&!(s.turnSkipped||[]).length&&!stolen)return;
+  if(!s.turnDev&&!(s.turnGot||[]).length&&!(s.turnSkipped||[]).length&&!(s.turnGiven||[]).length&&!stolen)return;
   const gotSet=new Set(s.turnGot||[]);let prev=s.turnStart||0;const takes=[];
   (s.turnLog||[]).filter(e=>e.at).sort((a,b)=>a.at-b.at).forEach(e=>{if(e.t==='got'&&gotSet.has(e.w)&&prev)takes.push({w:e.w,dt:e.at-prev});prev=e.at});
-  (s.history=s.history||[]).push({team:s.teamIdx,round:s.round,exp:s.turnExp||null,got:(s.turnGot||[]).slice(),skipped:(s.turnSkipped||[]).slice(),stolen,takes});
+  (s.history=s.history||[]).push({team:s.teamIdx,round:s.round,exp:s.turnExp||null,got:(s.turnGot||[]).slice(),skipped:(s.turnSkipped||[]).slice(),given:(s.turnGiven||[]).map(g=>({...g})),stolen,takes});
 }
 function nextTurn(){const ti=S.teamIdx;act(s=>{if(s.phase!=='summary'||s.teamIdx!==ti)return;snap(s,'Neste lag');archiveTurn(s);advanceExp(s,ti);s.teamIdx=nextTeam(ti);resetTurn(s);s.phase='ready'})}
 function nextRound(carry){const rd=S.round;act(s=>{if(s.phase!=='summary'||s.round!==rd||s.bowl.length)return;snap(s,'Neste runde');archiveTurn(s);bump(s,'runder');s.round++;fillBowl(s);
@@ -926,9 +968,9 @@ function restartSameTeams(ask=true){
 }
 
 /* judge operations on single slips */
-function annulTakenS(s,w,toBowl){const rt=s.roundTaken||{};const team=rt[w];if(team==null)return;delete rt[w];s.scores[team][s.round]--;rm(s.turnGot,w);
+function annulTakenS(s,w,toBowl){const rt=s.roundTaken||{};const team=rt[w];if(team==null)return;delete rt[w];s.scores[team][s.round]--;rm(s.turnGot,w);s.turnGiven=(s.turnGiven||[]).filter(g=>g.w!==w);
   if(s.steal&&s.steal.w===w&&s.steal.by===team)s.steal.by=null;place(s,w,toBowl)}
-function unskipS(s,w,toBowl){const rs=s.roundSkipped||{};const team=rs[w];if(team==null)return;delete rs[w];s.scores[team][s.round]++;rm(s.turnSkipped,w);place(s,w,toBowl)}
+function unskipS(s,w,toBowl){const rs=s.roundSkipped||{};const team=rs[w];if(team==null)return;delete rs[w];s.scores[team][s.round]++;rm(s.turnSkipped,w);if((s.roundTaken||{})[w]==null)place(s,w,toBowl)}
 function statusOf(w){
   if((S.deleted||[]).includes(w))return 'slettet';
   if((S.roundTaken||{})[w]!=null)return 'tatt';
@@ -938,7 +980,7 @@ function statusOf(w){
   return 'bolle';
 }
 function seen(w){return (S.seen||[]).includes(w)}
-function label(w){return seen(w)?esc(S.words[w]):'<i style="color:var(--muted)">Skjult lapp</i>'}
+function label(w){return seen(w)?'<span data-notr>'+esc(S.words[w])+'</span>':'<i style="color:var(--muted)">Skjult lapp</i>'}
 function chip(w){const st=statusOf(w);const L={tatt:'Tatt · '+esc(S.teams[(S.roundTaken||{})[w]]||''),hoppet:'Hoppet over',slettet:'Slettet',scene:'På scenen',bolle:'I bollen'};return `<span class="chip ${st}">${L[st]}</span>`}
 function wordOp(fn,msg){act(s=>{fn(s);if(s.phase==='turn')afterRemove(s)});closeSheet('wsheet');if(msg)toast(msg)}
 function annul(w,toBowl){wordOp(s=>annulTakenS(s,w,toBowl),toBowl?'Annullert, tilbake i bollen':'Annullert og slettet')}
@@ -948,7 +990,7 @@ function restoreWord(w){wordOp(s=>place(s,w,true),'Tilbake i bollen')}
 function saveEdit(w){const v=($('editw').value||'').trim().slice(0,80);if(!v)return;act(s=>{s.words[w]=v});closeSheet('wsheet');toast('Lappen er endret')}
 function openWord(w){
   const st=statusOf(w);let b='';
-  if(st==='tatt')b=`<button class="btn primary" onclick="annul(${w},true)">Annuller: tilbake i bollen</button><button class="btn bad" onclick="annul(${w},false)">Annuller: slett lappen</button>`;
+  if(st==='tatt')b=giveHtml(w,null)+`<button class="btn primary" onclick="annul(${w},true)">Annuller: tilbake i bollen</button><button class="btn bad" onclick="annul(${w},false)">Annuller: slett lappen</button>`;
   else if(st==='hoppet')b=`<button class="btn primary" onclick="unskip(${w},true)">Angre hopp: tilbake i bollen (+1)</button><button class="btn bad" onclick="unskip(${w},false)">Slett lappen (+1)</button>`;
   else if(st==='slettet')b=`<button class="btn primary" onclick="restoreWord(${w})">Legg tilbake i bollen</button>`;
   else b=`<button class="btn bad" onclick="delWord(${w})">Slett lappen fra spillet</button>`;
@@ -965,7 +1007,8 @@ function fixHistS(s,hi,w,kind){
   const same=h.round===s.round&&s.phase!=='final';
   if(kind==='bowl'||kind==='del'){
     let team=null;
-    if(h.got.includes(w)){team=h.team;rm(h.got,w)}else if(h.stolen&&h.stolen.w===w){team=h.stolen.by;h.stolen=null}
+    const gv=(h.given||[]).find(g=>g.w===w);
+    if(h.got.includes(w)){team=h.team;rm(h.got,w)}else if(h.stolen&&h.stolen.w===w){team=h.stolen.by;h.stolen=null}else if(gv){team=gv.by;h.given=h.given.filter(g=>g!==gv)}
     if(team==null)return;
     s.scores[team][h.round]--;
     if(same){delete (s.roundTaken||{})[w];if(kind==='bowl')place(s,w,true)}
@@ -973,25 +1016,27 @@ function fixHistS(s,hi,w,kind){
   }else{
     if(!h.skipped.includes(w))return;
     rm(h.skipped,w);s.scores[h.team][h.round]++;
-    if(same){delete (s.roundSkipped||{})[w];if(kind==='unskip')place(s,w,true)}
-    if(kind==='unskipdel')place(s,w,false);
+    const tk=same&&(s.roundTaken||{})[w]!=null;
+    if(same){delete (s.roundSkipped||{})[w];if(kind==='unskip'&&!tk)place(s,w,true)}
+    if(kind==='unskipdel'&&!tk)place(s,w,false);
   }
 }
 function fixHist(hi,w,kind){act(s=>fixHistS(s,hi,w,kind));closeSheet('wsheet');toast({bowl:'Annullert',del:'Annullert og slettet',unskip:'+1 tilbake',unskipdel:'+1 og slettet'}[kind])}
-function histItems(h){const a=h.got.map(w=>({w,k:'got'}));if(h.stolen)a.push({w:h.stolen.w,k:'stolen'});h.skipped.forEach(w=>a.push({w,k:'skip'}));return a}
+function histItems(h){const a=h.got.map(w=>({w,k:'got'}));if(h.stolen)a.push({w:h.stolen.w,k:'stolen'});(h.given||[]).forEach(g=>a.push({w:g.w,k:'given',by:g.by}));h.skipped.forEach(w=>a.push({w,k:'skip'}));return a}
 function histList(hi){
   const h=S.history[hi];const items=histItems(h);
   if(!items.length)return '<p class="empty">Ingen lapper.</p>';
-  return `<ul class="list tap">${items.map(({w,k})=>`<li onclick="openHist(${hi},${w})"><span>${label(w)}</span>${k==='got'?'<span class="chip tatt">Tatt</span>':k==='stolen'?`<span class="chip tatt">Stjålet · ${esc(S.teams[h.stolen.by])}</span>`:'<span class="chip hoppet">Hoppet over</span>'}</li>`).join('')}</ul>`;
+  return `<ul class="list tap">${items.map(({w,k,by})=>`<li onclick="openHist(${hi},${w})"><span>${label(w)}</span>${k==='got'?'<span class="chip tatt">Tatt</span>':k==='stolen'?`<span class="chip tatt">Stjålet · ${esc(S.teams[h.stolen.by])}</span>`:k==='given'?`<span class="chip tatt">Tatt · ${esc(S.teams[by])}</span>`:'<span class="chip hoppet">Hoppet over</span>'}</li>`).join('')}</ul>`;
 }
 function histNet(h){return h.got.length-h.skipped.length}
 function openHist(hi,w){
   const h=S.history[hi];if(!h)return;const same=h.round===S.round;
-  const taken=h.got.includes(w)||(h.stolen&&h.stolen.w===w);let b='';
+  const taken=h.got.includes(w)||(h.stolen&&h.stolen.w===w)||(h.given||[]).some(g=>g.w===w);let b='';
   if(taken)b=same?`<button class="btn primary" onclick="fixHist(${hi},${w},'bowl')">Annuller: tilbake i bollen</button><button class="btn bad" onclick="fixHist(${hi},${w},'del')">Annuller: slett lappen</button>`
     :`<button class="btn primary" onclick="fixHist(${hi},${w},'bowl')">Fjern poenget</button><button class="btn bad" onclick="fixHist(${hi},${w},'del')">Fjern poenget og slett lappen</button>`;
   else b=same?`<button class="btn primary" onclick="fixHist(${hi},${w},'unskip')">Angre hopp: tilbake i bollen (+1)</button><button class="btn bad" onclick="fixHist(${hi},${w},'unskipdel')">Slett lappen (+1)</button>`
     :`<button class="btn primary" onclick="fixHist(${hi},${w},'unskip')">Fjern minuspoenget (+1)</button>`;
+  if(taken)b=giveHtml(w,hi)+b;
   $('wpanel').innerHTML=`<p class="label">Runde ${h.round+1} · ${esc(S.teams[h.team])}</p><h2 style="word-break:break-word">${label(w)}</h2>${b}
     ${seen(w)?`<p class="label" style="margin:20px 0 0">Rett skrivefeil</p><input class="field" id="editw" value="${esc(S.words[w])}" autocomplete="off" autocorrect="off" spellcheck="false"><button class="btn outline" onclick="saveEdit(${w})">Lagre endring</button>`:''}
     <button class="btn ghost" onclick="closeSheet('wsheet')">Lukk</button>`;
@@ -1016,7 +1061,7 @@ function vRole(){
 }
 
 /* ---------- SCENE (simple, for the performer) ---------- */
-function sceneTop(){return `<div class="top" style="justify-content:flex-end;margin-bottom:8px"><div class="hdrbtns"><button class="iconbtn" onclick="toggleSound()" aria-label="Lyd">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button></div></div>`}
+function sceneTop(){return `<div class="top" style="justify-content:flex-end;margin-bottom:8px"><div class="hdrbtns">${langBtn()}<button class="iconbtn" onclick="toggleSound()" aria-label="Lyd">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button></div></div>`}
 function vScene(){
   const r=RT(),team=esc(S.teams[S.teamIdx]);
   if(S.phase==='ready'){
@@ -1039,7 +1084,7 @@ function vScene(){
     const paused=!!(S.timer&&!S.timer.running);
     if(r.key==='tegn')return `<div class="turn">
       <div class="turnhead"><span class="pill">${team} · Tegn</span><span class="tsm tleft"></span></div>
-      <div class="drawword">Tegn: <b>${esc(S.words[S.current]??'')}</b></div>
+      <div class="drawword">Tegn: <b data-notr>${esc(S.words[S.current]??'')}</b></div>
       <div class="padwrap" id="padwrap"><canvas id="pad"></canvas><div class="padtools"><button onclick="undoStroke()">↶ Angre strek</button><button onclick="clearPad()">Visk ut alt</button></div>${paused?'<div class="pauseover">PAUSE</div>':''}</div>
       <div class="btnrow">
         <button class="btn outline skipbtn" style="flex-direction:column;gap:2px;padding:14px" ${S.current!=null&&!paused?'':'disabled'} onclick="skip()">Hopp over<small style="font-size:12px;font-weight:700;opacity:.7">−1 poeng</small></button>
@@ -1049,7 +1094,7 @@ function vScene(){
     </div>`;
     return `<div class="turn">
       <div class="turnhead"><span class="pill">${team} · ${r.name}</span><span class="tsm tleft"></span></div>
-      <div class="word pop" id="word">${esc(S.words[S.current]??'')}</div>${paused?'<div class="pausebar">PAUSE · dommeren har stoppet klokka</div>':''}
+      <div class="word pop" id="word" data-notr>${esc(S.words[S.current]??'')}</div>${paused?'<div class="pausebar">PAUSE · dommeren har stoppet klokka</div>':''}
       <div class="btnrow">
         <button class="btn outline xl skipbtn" style="flex-direction:column;gap:2px" ${S.current!=null&&!paused?'':'disabled'} onclick="skip()">Hopp over<small style="font-size:13px;font-weight:700;opacity:.7">−1 poeng</small></button>
         <button class="btn good xl" ${paused?'disabled':''} onclick="correct()">Riktig ✓</button>
@@ -1061,11 +1106,11 @@ function vScene(){
   if(S.phase==='summary'){
     const st=S.steal;
     if(st&&st.open){
-      const others=S.teams.map((_,i)=>i).filter(i=>i!==S.teamIdx);
+      const others=S.teams.map((_,i)=>i);
       return sceneTop()+`<span class="pill">Tiden er ute!</span>
       <div class="card steal" style="text-align:center">
-        <p class="label">Siste lapp: de andre lagene kan stjele</p>
-        ${myTurn()?`<div class="stealword">${esc(S.words[st.w])}</div>`:''}
+        <p class="label">Siste lapp: alle lagene kan gjette</p>
+        ${myTurn()?`<div class="stealword" data-notr>${esc(S.words[st.w])}</div>`:''}
         <div class="cd sleft">10</div>
         ${others.map(i=>`<button class="btn good" onclick="steal(${i})">${esc(S.teams[i])} tok den</button>`).join('')}
         <button class="btn outline" onclick="steal(-1)">Ingen tok den</button></div>`;
@@ -1081,7 +1126,7 @@ function doneBlock(big){
   const team=esc(S.teams[S.teamIdx]),empty=!S.bowl.length,net=turnNet(),st=S.steal;
   const stolen=st&&st.by!=null?`<p class="small" style="margin:8px 0 0">${esc(S.teams[st.by])} stjal den siste lappen.</p>`:'';
   let h=`<div class="card" style="text-align:center;padding:26px 18px">
-    <p class="label" style="margin:0">${empty?'Bollen er tom! Runde '+(S.round+1)+' ferdig':'Tiden er ute'}</p>
+    <p class="label" style="margin:0">${empty?'Bollen er tom! Runde '+(S.round+1)+' ferdig':S.noMore?'Bare lapper dere har hoppet over er igjen':'Tiden er ute'}</p>
     <h1 class="big-team" style="font-size:${big?40:30}px">${team} ${net>=0?'+':''}${net}</h1>${tally('tally')}${stolen}</div>`;
   if(empty&&!isLastRound()){
     const nx=RT(S.round+1);
@@ -1143,9 +1188,9 @@ function vJudge(){
       ${r.key==='tegn'?'<div class="judgedraw"><canvas class="drawview"></canvas></div>':''}
       ${liveTurnCard()}`;
   }else if(S.phase==='summary'&&S.steal&&S.steal.open){
-    status='Siste lapp kan stjeles';
-    const others=S.teams.map((_,i)=>i).filter(i=>i!==S.teamIdx);
-    main=`<div class="card steal" style="text-align:center"><p class="label">Siste lapp kan stjeles</p><div class="cd sleft">10</div>
+    status='Siste lapp: alle kan gjette';
+    const others=S.teams.map((_,i)=>i);
+    main=`<div class="card steal" style="text-align:center"><p class="label">Siste lapp: alle lagene kan gjette</p><div class="cd sleft">10</div>
       ${others.map(i=>`<button class="btn good" onclick="steal(${i})">${esc(S.teams[i])} tok den</button>`).join('')}
       <button class="btn outline" onclick="steal(-1)">Ingen tok den</button></div>`;
   }else{
@@ -1153,7 +1198,7 @@ function vJudge(){
     main=doneBlock(false);
   }
   const turnWords=[...(S.turnGot||[]),...(S.turnSkipped||[])];
-  if(S.steal&&S.steal.by!=null)turnWords.push(S.steal.w);
+  if(S.steal&&S.steal.by!=null)turnWords.push(S.steal.w);(S.turnGiven||[]).forEach(g=>{if(!turnWords.includes(g.w))turnWords.push(g.w)});
   const stealOpen=!!(S.steal&&S.steal.open);const H=S.history||[];
   const all=S.words.map((_,i)=>i).filter(w=>seen(w));const hidden=S.words.length-all.length;
   return header(true)+`<span class="pill">⚖️ Dommer · Runde ${S.round+1} av ${NR()} · ${r.name}</span>${progressHtml()}
@@ -1221,17 +1266,17 @@ function vClock(){
   else if(S.phase==='turn'){const n=(S.turnGot||[]).length;mid=`<p class="clabel">${team}${S.turnExp?' · '+esc(S.turnExp):''} · ${r.name}</p>
     <div class="jring tv"><svg viewBox="0 0 200 200"><circle class="disc" cx="100" cy="100" r="83"/><circle class="trk" cx="100" cy="100" r="90"/><circle class="prg" cx="100" cy="100" r="90" style="stroke-dasharray:${565.49*timeFrac()} 600"/></svg><div class="tbig tleft num"></div></div>
     ${tally('tvtally')}`}
-  else if(S.phase==='summary'&&S.steal&&S.steal.open)mid=r.key==='tegn'&&S.draw?`<div class="tvdrawrow"><div class="tvdrawside"><p class="clabel">Siste lapp kan stjeles!</p><div class="tvnum cd sleft">10</div></div><div class="tvdraw"><canvas class="drawview"></canvas></div></div>`
-    :`<p class="clabel">Siste lapp kan stjeles!</p><div class="tvnum cd sleft">10</div>`;
+  else if(S.phase==='summary'&&S.steal&&S.steal.open)mid=r.key==='tegn'&&S.draw?`<div class="tvdrawrow"><div class="tvdrawside"><p class="clabel">Siste lapp: alle kan gjette!</p><div class="tvnum cd sleft">10</div></div><div class="tvdraw"><canvas class="drawview"></canvas></div></div>`
+    :`<p class="clabel">Siste lapp: alle kan gjette!</p><div class="tvnum cd sleft">10</div>`;
   else if(S.phase==='summary'){const net=turnNet();const empty=!S.bowl.length;
-    mid=`<p class="clabel">${empty?(!isLastRound()?'Stillingen etter runde '+(S.round+1):'Bollen er tom! 🥁'):'Tiden er ute'}</p><div class="tvteam sm">${team} ${net>=0?'+':''}${net}</div>${tally('tvtally')}
+    mid=`<p class="clabel">${empty?(!isLastRound()?'Stillingen etter runde '+(S.round+1):'Bollen er tom! 🥁'):S.noMore?'Bare lapper dere har hoppet over er igjen':'Tiden er ute'}</p><div class="tvteam sm">${team} ${net>=0?'+':''}${net}</div>${tally('tvtally')}
     ${standingsVisible()?tvBoard(-1):empty?'<p class="tvsub">Vinneren avsløres om et øyeblikk …</p>':''}`}
   else{const ex=explainerOf(S,S.teamIdx);const sv=standingsVisible();
     mid=`<p class="clabel">${sv?'Stillingen etter runde '+S.round+' · nå: '+r.name:'Runde '+(S.round+1)+' av '+NR()+' · '+r.name}</p><div class="tvteam sm">${team}</div>${ex?`<p class="tvexp">${esc(ex)} ${RT().does}</p>`:''}
     ${sv?tvBoard(S.teamIdx):`<p class="tvsub">${S.bowl.length} lapper i bollen${isLastRound()?' · stillingen er hemmelig til slutt':''}</p>`}`}
   const needTap=SOUND&&(!AC||AC.state!=='running');
   return `<div class="tv">${mid}${needTap?'<p class="small">Trykk på skjermen for å slå på lyden</p>':''}</div>
-  <div class="tvbtns">${document.fullscreenEnabled||document.webkitFullscreenEnabled?'<button class="iconbtn" onclick="goFull()">Fullskjerm</button>':''}<button class="iconbtn" onclick="testSound()">Test lyd</button><button class="iconbtn" onclick="toggleSound()">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button></div>`;
+  <div class="tvbtns">${langBtn()}${document.fullscreenEnabled||document.webkitFullscreenEnabled?'<button class="iconbtn" onclick="goFull()">Fullskjerm</button>':''}<button class="iconbtn" onclick="testSound()">Test lyd</button><button class="iconbtn" onclick="toggleSound()">${SOUND?'🔊':'🔇'}</button><button class="iconbtn" onclick="openMenu()">Meny</button></div>`;
 }
 
 function tvBoard(hl){
@@ -1263,12 +1308,12 @@ function vClockFinal(){
       ${A.length?`<div class="tvaw">${awardHtml(A)}</div>`:''}`;
   const last=n>=P.steps.length-1;
   return `<div class="tv ${st.k==='sum'?'tvfin':''}">${body}</div>
-  <div class="tvbtns solid">${n>0?'<button class="iconbtn" onclick="revealMove(-1)">◂ Forrige</button>':''}${last?'':'<button class="iconbtn" style="opacity:1;background:var(--ink);color:var(--mustard)" onclick="revealMove(1)">Neste ▸</button>'}<button class="iconbtn" onclick="openMenu()">Meny</button></div>`;
+  <div class="tvbtns solid">${langBtn()}${n>0?'<button class="iconbtn" onclick="revealMove(-1)">◂ Forrige</button>':''}${last?'':'<button class="iconbtn" style="opacity:1;background:var(--ink);color:var(--mustard)" onclick="revealMove(1)">Neste ▸</button>'}<button class="iconbtn" onclick="openMenu()">Meny</button></div>`;
 }
 
 /* ---------- AWARDS ---------- */
 function awards(){
-  const H=S.history||[],fun=[],big=[],W=w=>'«'+esc(S.words[w])+'»';
+  const H=S.history||[],fun=[],big=[],W=w=>'<span data-notr>«'+esc(S.words[w])+'»</span>';
   const fmt1=x=>(Math.round(x*10)/10).toString().replace('.',',');
   roundKeys().map(k=>RTYPES[k].award).forEach(([ic,title],r)=>{
     const ex={};H.forEach(h=>{if(!h.exp||h.round!==r)return;const e=ex[h.exp]||(ex[h.exp]={got:0,turns:0});e.got+=h.got.length;e.turns++});
@@ -1297,9 +1342,9 @@ function awardHtml(A){return A.map(([ic,t,who,stat])=>`<div class="aw"><span cla
 let SHOWWHO=false;
 function whoWrote(){
   if(!S.useNames||!(S.wordBy||[]).some(a=>a&&a.length))return '';
-  const rows=S.words.map((w,i)=>({w,by:(S.wordBy[i]||[]).join(' og ')||'Ukjent'})).sort((a,b)=>a.by.localeCompare(b.by,'no')||a.w.localeCompare(b.w,'no'));
+  const rows=S.words.map((w,i)=>({w,by:(S.wordBy[i]||[]).join(lang()==='en'?' & ':' og ')||tr('Ukjent')})).sort((a,b)=>a.by.localeCompare(b.by,'no')||a.w.localeCompare(b.w,'no'));
   return `<div class="card"><button class="btn outline" style="margin:0" onclick="SHOWWHO=!SHOWWHO;render()">${SHOWWHO?'Skjul':'Vis'} hvem som skrev hva</button>
-    ${SHOWWHO?`<ul class="list" style="margin-top:12px">${rows.map(r=>`<li><span>${esc(r.w)}</span><span class="chip">${esc(r.by)}</span></li>`).join('')}</ul>`:''}</div>`;
+    ${SHOWWHO?`<ul class="list" style="margin-top:12px">${rows.map(r=>`<li><span data-notr>${esc(r.w)}</span><span class="chip" data-notr>${esc(r.by)}</span></li>`).join('')}</ul>`:''}</div>`;
 }
 
 /* ---------- AUDIENCE ---------- */
@@ -1350,6 +1395,7 @@ function openMenu(){
     <p class="label" style="margin:16px 0 0">Denne skjermen er</p>
     <div class="row2">${R.map(([k,l])=>`<button class="btn ${ROLE===k?'primary':'outline'}" onclick="setRole('${k}')">${l}</button>`).join('')}</div>
     <button class="btn outline" onclick="toggleSound();openMenu()">Lyd: ${SOUND?'på 🔊':'av 🔇'}</button>
+    ${langBtn(true)}
     ${MODE==='online'?`<button class="btn outline" onclick="shareLink()">Del lenken (kode ${ROOM})</button>`:''}
     <button class="btn outline" onclick="endRoundEarly()">Avslutt denne runden nå</button>
     <button class="btn outline" onclick="restartSameTeams()">Nytt spill med nye lapper</button>
@@ -1386,6 +1432,7 @@ function setupPad(){
   const key=S.current+'|'+S.turnStart;
   if(PAD_KEY!==key){PAD_KEY=key;PAD_STROKES=decStrokes(S.draw&&S.draw.w===S.current?S.draw.strokes:[])}
   paintStrokes(cv,PAD_STROKES,null,true);
+  if(!cv._nosel){cv._nosel=1;const no=e=>e.preventDefault();cv.addEventListener('touchstart',no,{passive:false});cv.addEventListener('touchmove',no,{passive:false});cv.addEventListener('contextmenu',no);cv.addEventListener('selectstart',no)}
   let cur=null;
   const pt=e=>{const r=cv.getBoundingClientRect();return [Math.round((e.clientX-r.left)/r.width*1000),Math.round((e.clientY-r.top)/r.height*1000)]};
   cv.onpointerdown=e=>{if(S.timer&&!S.timer.running)return;e.preventDefault();cv.setPointerCapture(e.pointerId);cur=[pt(e)];PAD_STROKES.push(cur);PAD_DIRTY=true;paintStrokes(cv,PAD_STROKES,null,true)};
@@ -1440,6 +1487,206 @@ function showNewer(){
   d.textContent='Ny versjon av appen – trykk for å oppdatere';d.onclick=()=>location.reload();document.body.appendChild(d);
 }
 setInterval(checkVersion,60000);setTimeout(checkVersion,4000);
+
+/* ---------- SPRÅK / LANGUAGE ----------
+   Kildekoden er på norsk. På engelsk oversettes all tekst i DOM-en (og i confirm/prompt)
+   via ordlista under, når den vises. Lapper og navn merket data-notr røres aldri. */
+function lang(){const v=ls('gb_lang');if(v==='en'||v==='no')return v;return (S&&S.lang)||'no'}
+function toggleLang(){
+  const n=lang()==='en'?'no':'en';ls('gb_lang',n);
+  if(isHost()&&S&&S.phase==='words')act(s=>{s.lang=n});else render();
+  if($('menu').classList.contains('open'))openMenu();
+}
+function langBtn(full){const en=lang()==='en';return `<button class="${full?'btn outline':'iconbtn'}" data-notr onclick="toggleLang()">${en?'🇳🇴 '+(full?'Bytt til norsk':'NO'):'🇬🇧 '+(full?'Switch to English':'EN')}</button>`}
+const I18N={
+ 'Lyd':'Sound','Meny':'Menu','Tilbake':'Back','Lukk':'Close','Avbryt':'Cancel','Start':'Start','Intro':'Intro','Ukjent':'Unknown',
+ 'Alle skriver lappene sine på egen mobil. Så bruker performeren én skjerm, dommeren en annen, og TV-en viser klokka.':'Everyone writes their slips on their own phone. Then the performer uses one screen, the judge another, and the TV shows the clock.',
+ 'Databasen er ikke satt opp ennå.':"The database isn't set up yet.",'Databasen er ikke satt opp ennå':"The database isn't set up yet",
+ 'Kjør SQL-en i Supabase, eller spill på én mobil inntil videre.':'Run the SQL in Supabase, or play on one phone for now.',
+ 'Starte et spill':'Start a game','Én person lager spillet og deler koden med resten.':'One person creates the game and shares the code with the others.',
+ 'Egen kode (valgfritt), f.eks. GUTTA':'Custom code (optional)','Lag nytt spill':'Create new game','Bli med':'Join','Kode, f.eks. KQBT':'Code, e.g. KQBT',
+ 'Fortsett spillet på denne mobilen':'Continue the game on this phone','Spill på én mobil (uten nett)':'Play on one phone (offline)',
+ 'spill':'games','runder':'rounds','spillere':'players',
+ 'Antall lag':'Number of teams','Appen fordeler tilfeldig.':'The app splits people at random.',
+ 'Antallet per lag vises her når folk har skrevet seg på.':'The number per team shows up here once people have signed up.',
+ 'Bruk navn':'Use names',
+ 'Alle skriver navnet sitt. Appen fordeler lagene, bestemmer hvem som forklarer, og viser kveldens priser og hvem som skrev hva til slutt.':"Everyone enters their name. The app splits the teams, decides who explains, and shows tonight's awards and who wrote what at the end.",
+ 'Lengde på spillet':'Game length','Kort':'Short','Middels':'Medium','Langt':'Long',
+ 'Siste runde(r) etter forklar og mime':'Last round(s) after explain and mime',
+ 'Tegning':'Drawing','Lyd, så tegning':'Sound, then drawing','Tegning, så lyd':'Drawing, then sound',
+ 'Forklar':'Explain','Mime':'Mime','Én lyd':'One sound','Tegn':'Draw','Forkl.':'Expl.',
+ 'Forklar med ord, men ikke si selve ordet.':"Explain with words, but don't say the word itself.",
+ 'Ingen ord og ingen lyder. Bare miming.':'No words and no sounds. Just miming.',
+ 'Bare én lyd. Ingen ord.':'Just one sound. No words.',
+ 'Tegn ordet på mobilen. Ingen bokstaver eller tall.':'Draw it on the phone. No letters or numbers.',
+ 'Beste forklarer':'Best explainer','Beste mimer':'Best mime','Beste lydmaker':'Best sound maker','Beste tegner':'Best artist',
+ 'forklarer':'is explaining','mimer':'is miming','lager lyden':'makes the sound','tegner':'is drawing',
+ 'Hvem forklarer?':"Who's explaining?",'Hvem mimer?':"Who's miming?",'Hvem lager lyden?':'Who makes the sound?','Hvem tegner?':"Who's drawing?",
+ 'Lag og lapper':'Teams and slips',
+ 'Én mobil er bollen og sendes rundt. Klokka starter når du trykker Start (60 sekunder).':'One phone is the bowl and gets passed around. The clock starts when you press Start (60 seconds).',
+ 'Neste: skriv lapper':'Next: write slips',
+ 'Navnet til den som skriver':'Name of the person writing','Ditt navn':'Your name','Bonuslapp (valgfri)':'Bonus slip (optional)',
+ '+ Én til, jeg har en god en':"+ One more, I've got a good one",'Lapper for en til':'Slips for one more person',
+ 'Ting, personer, filmer, steder … alt som kan forklares, mimes og lages én lyd av. Ingen andre ser hva du skriver.':'Things, people, films, places … anything that can be explained, mimed and turned into one sound. Nobody else sees what you write.',
+ 'Legg i bollen':'Put in the bowl','lapper i bollen så langt':'slips in the bowl so far',
+ 'Jeg har allerede skrevet lapper':"I've already written slips",
+ '🖥️ Denne skjermen er TV-en':'🖥️ This screen is the TV','📺 TV og dommer på denne skjermen':'📺 TV and judge on this screen',
+ 'Skriv navnet ditt først':'Enter your name first','Skriv minst én lapp':'Write at least one slip',
+ 'Nytt spill':'New game','Velg lengde før folk begynner å skrive.':'Pick the length before people start writing.',
+ 'Velg lengde før folk begynner å skrive. Lagene fordeler dommeren senere.':'Pick the length before people start writing. The judge splits the teams later.',
+ 'Del lenken':'Share the link','Videre: skriv dine lapper':'Next: write your slips',
+ 'Test lyd':'Test sound','Fullskjerm':'Fullscreen','Trykk på skjermen for å slå på lyden':'Tap the screen to turn on the sound',
+ '🔊 Test lyden når tiden er ute':"🔊 Test the time's-up sound",'Lagene er trukket!':'The teams are drawn!',
+ 'Skann eller gå til':'Scan or go to','Skann, eller gå til':'Scan, or go to','Kode':'Code',
+ 'Lapper per person:':'Slips per person:','Har levert':'Done writing','Venter på de første lappene …':'Waiting for the first slips …',
+ 'Bollen fylles':'Filling the bowl','Alle går inn på':'Everyone goes to',', trykker «Bli med» og skriver koden':', taps “Join” and enters the code',
+ 'lapper i bollen':'slips in the bowl','oppdateres av seg selv':'updates by itself','Har skrevet:':'Have written:',
+ 'Skriv lapper for en uten mobil':'Write slips for someone without a phone','Alle er ferdige, start spillet':"Everyone's done, start the game",
+ 'Dommeren fordeler lagene og starter spillet.':'The judge splits the teams and starts the game.','⚖️ Jeg er dommer':"⚖️ I'm the judge",
+ 'For få lapper':'Too few slips','Lagene':'Teams','trykk på et navn for å flytte det':'tap a name to move it','Trekk lag':'Draw teams',
+ 'Ingen ennå':'Nobody yet','Ikke fordelt':'Not assigned','Fordel nye':'Assign new ones','Trekk på nytt':'Draw again',
+ 'De som ikke er fordelt når spillet starter, havner automatisk på det minste laget.':'Anyone not assigned when the game starts ends up on the smallest team.',
+ 'Skriv lappene':'Write the slips','Angre siste person':'Undo last person','Tilbake til lag':'Back to teams',
+ 'Neste lag':'Next team','Neste runde':'Next round','Se resultatet':'See the result','Avslutt runden':'End the round','Ingen tok den':'Nobody got it',
+ 'Angret':'Undone','Stoppe turen nå?':'Stop the turn now?',
+ 'Revansj? Alle skriver nye lapper, og dommeren trekker nye lag.':'Rematch? Everyone writes new slips, and the judge draws new teams.',
+ 'Starte på nytt med nye lapper? Poengene nullstilles, lagene beholdes.':'Start over with new slips? The scores reset, the teams stay.',
+ 'Forlate spillet på denne mobilen?':'Leave the game on this phone?',
+ 'Noen andre endret spillet akkurat nå, prøv igjen':'Someone else just changed the game, try again','Fant ingen ledig kode':"Couldn't find a free code",
+ 'Skriv inn koden (4 bokstaver)':'Enter the code (4 letters)','Nettfeil, prøver igjen …':'Network error, retrying …',
+ 'Koden kan ikke ha Æ, Ø eller Å':"The code can't contain Æ, Ø or Å",'Koden må være 4–6 bokstaver eller tall':'The code must be 4–6 letters or numbers',
+ 'Lenken er kopiert':'Link copied','Passord for dommer:':'Judge password:','Feil passord':'Wrong password',
+ '3 pip, så kommer signalet for at tiden er ute':"3 beeps, then the time's-up signal",
+ '📺 Tilbake til TV':'📺 Back to TV','⚖️ Dommer':'⚖️ Judge',
+ 'Tatt':'Taken','Hoppet over':'Skipped','Slettet':'Deleted','På scenen':'On stage','I bollen':'In the bowl','Stjålet':'Stolen','Skjult lapp':'Hidden slip',
+ 'Annullert, tilbake i bollen':'Cancelled, back in the bowl','Annullert og slettet':'Cancelled and deleted','Tilbake i bollen, +1':'Back in the bowl, +1',
+ 'Slettet, +1':'Deleted, +1','Lappen er slettet':'Slip deleted','Tilbake i bollen':'Back in the bowl','Lappen er endret':'Slip updated',
+ 'Annullert':'Cancelled','+1 tilbake':'+1 restored','+1 og slettet':'+1 and deleted',
+ 'Annuller: tilbake i bollen':'Cancel: back in the bowl','Annuller: slett lappen':'Cancel: delete the slip',
+ 'Angre hopp: tilbake i bollen (+1)':'Undo skip: back in the bowl (+1)','Slett lappen (+1)':'Delete the slip (+1)',
+ 'Legg tilbake i bollen':'Put back in the bowl','Slett lappen fra spillet':'Delete the slip from the game','Rett skrivefeil':'Fix a typo',
+ 'Lagre endring':'Save change','Lappen er ikke tatt ennå, så teksten er skjult for dommeren.':"The slip hasn't been taken yet, so the text is hidden from the judge.",
+ 'Ingen lapper.':'No slips.','Fjern poenget':'Remove the point','Fjern poenget og slett lappen':'Remove the point and delete the slip',
+ 'Fjern minuspoenget (+1)':'Remove the minus point (+1)',
+ 'Hva skal denne skjermen være?':'What should this screen be?','Du kan bytte senere under «Meny».':'You can switch later under “Menu”.',
+ 'Performer':'Performer','Mobilen, iPaden eller Macen den som skal forklare bruker. Bare ordet og to knapper.':'The phone, iPad or Mac the explainer uses. Just the word and two buttons.',
+ 'Dommer 🔒':'Judge 🔒','Krever passord. Fikser lapper etter turen: diskvalifiser, slett eller rett skrivefeil. Ser aldri lapper som ikke er tatt.':"Needs a password. Fixes slips after the turn: disqualify, delete or fix typos. Never sees slips that haven't been taken.",
+ 'TV':'TV','Macen koblet til TV-en. Viser klokka stort, poengtavla mellom turene og prisene til slutt.':'The Mac hooked up to the TV. Shows a big clock, the scoreboard between turns and the awards at the end.',
+ 'TV + dommer 🔒':'TV + judge 🔒','Bare én Mac eller iPad? Den viser TV-en, og du åpner dommerpanelet med knappen nede i hjørnet (eller tasten D).':'Only one Mac or iPad? It shows the TV, and you open the judge panel with the button in the corner (or the D key).',
+ 'Tilskuer':'Spectator','Ser poeng, klokke og hvem som spiller.':"Sees the score, the clock and who's playing.",
+ 'Fortsetter med resten av tiden':'Continuing with the rest of the time','Nå er det':'Up now','Tastatur: mellomrom for å starte':'Keyboard: space to start',
+ 'Spiller nå':'Playing now','Ta over turen på denne mobilen':'Take over the turn on this phone','Tegn:':'Draw:',
+ '↶ Angre strek':'↶ Undo stroke','Visk ut alt':'Clear all','PAUSE':'PAUSED','PAUSE · dommeren har stoppet klokka':'PAUSED · the judge stopped the clock',
+ 'Hopp over':'Skip','−1 poeng':'−1 point','Riktig ✓':'Correct ✓','Angre siste lapp':'Undo last slip','Angre siste':'Undo last',
+ '→ eller mellomrom = Riktig':'→ or space = Correct','← = Hopp over':'← = Skip',
+ 'Tiden er ute!':"Time's up!",'Tiden er ute':"Time's up",'Siste lapp: de andre lagene kan stjele':'Last slip: the other teams can steal it',
+ 'Ta over turen her? Bruk dette bare hvis performer-skjermen har problemer.':'Take over the turn here? Only use this if the performer screen has problems.',
+ 'Alle lappene går tilbake i bollen.':'All the slips go back in the bowl.',
+ 'Lag':'Team','Sum':'Total','Denne turen':'This turn','trykk for å fikse':'tap to fix','Forrige tur':'Previous turn','Turen som akkurat var':'The turn that just ended',
+ 'Ingen lapper ennå. De dukker opp her når performeren trykker Riktig.':'No slips yet. They show up here when the performer taps Correct.',
+ 'av spillet':'of the game','Sekunder per tur':'Seconds per turn','▶ Fortsett':'▶ Resume','⏸ Pause':'⏸ Pause','Pause':'Pause',
+ 'Siste lapp: alle lagene kan gjette':'Last slip: every team can guess','Siste lapp: alle kan gjette':'Last slip: everyone can guess','Siste lapp: alle kan gjette!':'Last slip: everyone can guess!',
+ 'Gi lappen til et annet lag':'Give the slip to another team','Bare lapper dere har hoppet over er igjen':'Only slips you skipped are left','Siste lapp kan stjeles':'The last slip can be stolen','Siste lapp kan stjeles!':'The last slip can be stolen!',
+ 'Ingen lapper denne turen.':'No slips this turn.','Poeng':'Score','− og + justerer denne runden':'− and + adjust this round',
+ 'Ingen lapper er tatt ennå.':'No slips taken yet.',
+ 'Bollen er tom! 🥁':'The bowl is empty! 🥁','Vinneren avsløres om et øyeblikk …':'The winner is revealed in a moment …',
+ 'stillingen er hemmelig til slutt':'the standings stay secret until the end',
+ 'Uavgjort!':"It's a tie!",'Kveldens priser':"Tonight's awards",'Resultatet':'The result','Og vinneren er …':'And the winner is …',
+ '◂ Forrige':'◂ Previous','Neste ▸':'Next ▸','Pallen':'The podium','Vinneren':'The winner','Oppsummering':'Summary',
+ 'Lumskeste lappeskriver':'Sneakiest slip writer','Vanskeligste lapp':'Hardest slip','Mest hoppet over':'Most skips','Lappetyvene':'The slip thieves','Raskeste lapp':'Fastest slip',
+ 'Ferdig':'Done','Stillingen vises mellom rundene.':'The standings are shown between rounds.',
+ 'Finalen':'The final','Du styrer finalen':'You run the final','TV-en viser én ting om gangen. Trykk Neste når alle har sett det.':'The TV shows one thing at a time. Press Next when everyone has seen it.',
+ 'Hopp til oppsummeringen':'Skip to the summary','Resultatet avsløres på':'The result is revealed on','TV-en':'the TV',
+ 'Følg med på skjermen …':'Watch the screen …','Vis resultatet her nå':'Show the result here now',
+ 'Revansj: nye lag og nye lapper':'Rematch: new teams and new slips','Nytt spill, samme lag':'New game, same teams',
+ 'Spill igjen med samme lapper':'Play again with the same slips','Dommeren starter neste spill.':'The judge starts the next game.','Avslutt':'Quit',
+ 'Denne skjermen er':'This screen is','🎤 Performer':'🎤 Performer','🖥️ TV':'🖥️ TV','📺 TV + dommer':'📺 TV + judge','👀 Tilskuer':'👀 Spectator',
+ 'Lyd: på 🔊':'Sound: on 🔊','Lyd: av 🔇':'Sound: off 🔇','Avslutt denne runden nå':'End this round now','Nytt spill med nye lapper':'New game with new slips',
+ 'Forlat spillet':'Leave the game','Ny versjon av appen – trykk for å oppdatere':'New version of the app – tap to update'
+};
+const plE=(n,a,b)=>(+n===1?a:b);
+const ordE=n=>{n=+n;const s=(n%100>=11&&n%100<=13)?'th':({1:'st',2:'nd',3:'rd'}[n%10]||'th');return n+s};
+const andE=s=>s.replace(/ og /g,' and ');
+const I18N_P=[
+ [/^Kode ([A-Z0-9]{4,6})$/,'Code $1'],[/^Fortsett spill (\S+)$/,'Continue game $1'],[/^(\S+) spillrom laget$/,'$1 game rooms created'],
+ [/^(\d+) har skrevet seg på:$/,m=>`${m[1]} ${plE(m[1],'person has','people have')} signed up:`],
+ [/^(\d+) personer på (\d+) lag gir tomme lag\. Velg færre lag\.$/,'$1 people on $2 teams leaves empty teams. Pick fewer teams.'],
+ [/^(\d+) lag med (\d+) på hvert\.$/,'$1 teams with $2 on each.'],
+ [/^(\d+) lag: (.+) personer\.$/,m=>`${m[1]} teams: ${andE(m[2])} people.`],
+ [/^(\d+) lapper per person$/,'$1 slips per person'],
+ [/^Rundene: (.+)\. I tegnerunden tegner performeren på mobilen, og tegningen vises live på TV-en\.$/,m=>'Rounds: '+m[1].split(' → ').map(trCore).join(' → ')+'. In the drawing round the performer draws on their phone, and the drawing shows live on the TV.'],
+ [/^Lapp (\d+)$/,'Slip $1'],[/^Skriv (\d+) lapper til$/,'Write $1 more slips'],[/^Skriv dine (\d+) lapper$/,'Write your $1 slips'],
+ [/^(\d+) (?:lapp|lapper) i bollen(!?)$/,m=>`${m[1]} ${plE(m[1],'slip','slips')} in the bowl${m[2]}`],
+ [/^(\d+) i bollen\. Send mobilen videre!$/,'$1 in the bowl. Pass the phone on!'],
+ [/^Lengden er nå (\d+): skriv (\d+) til$/,'The length is now $1: write $2 more'],
+ [/^Er alle ferdige med lappene\? (\d+) lapper i bollen\.$/,'Is everyone done with their slips? $1 slips in the bowl.'],
+ [/^(\d+) (?:person|personer) har skrevet seg på\. Lagene er hemmelige til du trekker dem, så kommer de opp hos alle og på TV-en\.$/,m=>`${m[1]} ${plE(m[1],'person has','people have')} signed up. The teams stay secret until you draw them, then they show up for everyone and on the TV.`],
+ [/^Hver person skriver (\d+) ting, trykker «Legg i bollen» og sender mobilen videre\.$/,'Each person writes $1 things, taps “Put in the bowl” and passes the phone on.'],
+ [/^fra (\d+) (?:person|personer)$/,m=>`from ${m[1]} ${plE(m[1],'person','people')}`],
+ [/^(\d+) (?:duplikat|duplikater) fjernet$/,m=>`${m[1]} ${plE(m[1],'duplicate','duplicates')} removed`],
+ [/^Hoppe over (.+) denne gangen\?$/,'Skip $1 this time?'],[/^Hopp over (.+) denne gangen$/,'Skip $1 this time'],[/^Hopp over (.+)$/,'Skip $1'],
+ [/^↩ Angre: (.+)$/,m=>'↩ Undo: '+trCore(m[1])],[/^Angre «(.+)»\?$/,m=>'Undo “'+trCore(m[1])+'”?'],
+ [/^(.+) stjal lappen!$/,'$1 stole the slip!'],[/^(.+) tok den!$/,'$1 got it!'],[/^Lappen er gitt til (.+)$/,'The slip was given to $1'],[/^(.+) stjal den siste lappen\.$/,'$1 stole the last slip.'],
+ [/^Avslutte runde (\d+) nå\? Lappene som er igjen teller ikke\.$/,"End round $1 now? The slips that are left don't count."],
+ [/^Koden (\S+) er brukt før\. Starte et nytt spill på den\? Det gamle spillet med denne koden forsvinner\.$/,'The code $1 has been used before. Start a new game on it? The old game with this code will disappear.'],
+ [/^Klarte ikke å lage spill: ([\s\S]*)$/,m=>"Couldn't create the game: "+trCore(m[1])],[/^Fant ikke spillet (\S+)$/,"Couldn't find game $1"],[/^Nettfeil: ([\s\S]*)$/,'Network error: $1'],
+ [/^Bli med i Gul bolle! Kode (\S+)$/,'Join Gul bolle! Code $1'],
+ [/^Runde (\d+) av (\d+)$/,'Round $1 of $2'],[/^Runde (\d+) ferdig$/,'Round $1 done'],[/^Runde (\d+)$/,'Round $1'],
+ [/^(.+) tok den$/,'$1 got it'],
+ [/^(.+) (forklarer|mimer|lager lyden|tegner)$/,m=>m[1]+' '+I18N[m[2]]],
+ [/^(\d+) lapper igjen i bollen$/,m=>`${m[1]} ${plE(m[1],'slip','slips')} left in the bowl`],[/^(\d+) lapper igjen$/,m=>`${m[1]} ${plE(m[1],'slip','slips')} left`],
+ [/^✓ (\d+) riktige?$/,'✓ $1 correct'],[/^✕ (\d+) hoppet over$/,'✕ $1 skipped'],[/^(\d+) riktige?$/,'$1 correct'],[/^(\d+) hoppet over$/,'$1 skipped'],
+ [/^Bollen er tom! Runde (\d+) ferdig$/,'The bowl is empty! Round $1 done'],
+ [/^Neste runde: (.+)\.$/,m=>'Next round: '+trCore(m[1])+'.'],
+ [/^(.+) fortsetter \((.+) s igjen\)$/,'$1 continues ($2 s left)'],[/^(.+) fortsetter med (.+) s\.$/,'$1 continues with $2 s.'],
+ [/^Neste lag: (.+)$/,'Next team: $1'],
+ [/^(\d+) av (\d+) lapper ute av bollen i runde (\d+)$/,'$1 of $2 slips out of the bowl in round $3'],
+ [/^Venter på at (.+) trykker Start$/,'Waiting for $1 to press Start'],
+ [/^(.+) spiller$/,'$1 is playing'],[/^(.+) er ferdig$/,'$1 is done'],
+ [/^(Vis|Skjul) tatte lapper \((\d+)\)$/,m=>(m[1]==='Vis'?'Show':'Hide')+' taken slips ('+m[2]+')'],
+ [/^(Vis|Skjul) alle turer \((\d+)\)$/,m=>(m[1]==='Vis'?'Show':'Hide')+' all turns ('+m[2]+')'],
+ [/^(Vis|Skjul) hvem som skrev hva$/,m=>(m[1]==='Vis'?'Show':'Hide')+' who wrote what'],
+ [/^Bare lapper som er tatt vises(?:; (\d+) er fortsatt skjult)?\. Trykk på en lapp for å slette eller rette den\.$/,m=>'Only slips that have been taken are shown'+(m[1]?`; ${m[1]} ${plE(m[1],'is','are')} still hidden`:'')+'. Tap a slip to delete or fix it.'],
+ [/^Stillingen etter runde (\d+)$/,'Standings after round $1'],[/^nå: (.+)$/,m=>'now: '+trCore(m[1])],
+ [/^(.+) vant!$/,'$1 won!'],[/^🏆 (.+)$/,m=>'🏆 '+trCore(m[1])],
+ [/^Pris (\d+) av (\d+)$/,'Award $1 of $2'],[/^(\d+) poeng$/,m=>`${m[1]} ${plE(m[1],'point','points')}`],[/^(\d+)\. plass$/,m=>ordE(m[1])+' place'],
+ [/^Neste: (.+) ▸$/,m=>'Next: '+trCore(m[1])+' ▸'],[/^Steg (\d+) av (\d+)$/,'Step $1 of $2'],
+ [/^([\d,]+) lapper per tur \((\d+) totalt\)$/,m=>`${m[1].replace(',','.')} slips per turn (${m[2]} total)`],
+ [/^lappene ble hoppet over (\d+) gang(?:er)?$/,m=>`their slips were skipped ${m[1]} ${plE(m[1],'time','times')}`],
+ [/^hoppet over (\d+) gang(?:er)?$/,m=>`skipped ${m[1]} ${plE(m[1],'time','times')}`],[/^(\d+) gang(?:er)?$/,m=>`${m[1]} ${plE(m[1],'time','times')}`],
+ [/^(\d+) (?:lapp|lapper) stjålet$/,m=>`${m[1]} ${plE(m[1],'slip','slips')} stolen`],[/^([\d,]+) sekunder$/,m=>m[1].replace(',','.')+' seconds'],
+ [/^(.+) med (\d+) poeng hver$/,m=>`${andE(m[1])} with ${m[2]} points each`],[/^(\d+) poeng totalt$/,m=>`${m[1]} ${plE(m[1],'point','points')} in total`],
+ [/^Del lenken \(kode (\S+)\)$/,'Share the link (code $1)']
+];
+const I18N_C=new Map(),I18N_OUT=new Set(Object.values(I18N));
+function trCore(s){
+  if(!s)return s;
+  if(I18N_C.has(s))return I18N_C.get(s);
+  const raw=s;let out=null;
+  s=s.replace(/\bLag (\d+)\b/g,'Team $1');
+  const edge=s.match(/^(· )?([\s\S]*?)( ·)?$/);
+  if(edge[1]||edge[3])out=(edge[1]||'')+trCore(edge[2])+(edge[3]||'');
+  else if(Object.prototype.hasOwnProperty.call(I18N,s))out=I18N[s];
+  else{for(const [re,f] of I18N_P){const m=s.match(re);if(m){out=typeof f==='function'?f(m):f.replace(/\$(\d)/g,(_,k)=>m[k]);break}}
+    if(out==null&&s.includes(' · '))out=s.split(' · ').map(trCore).join(' · ');
+    if(out==null){out=s;if(window.I18N_MISS&&!I18N_OUT.has(raw))I18N_MISS.add(raw)}}
+  if(out!==raw)I18N_OUT.add(out);
+  I18N_C.set(raw,out);return out;
+}
+function tr(s){if(s==null||lang()!=='en')return s;s=String(s);if(!/[A-Za-zÆØÅæøå]/.test(s))return s;const m=s.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[1]+trCore(m[2])+m[3]}
+function trAttrs(el){
+  for(const a of ['placeholder','title','aria-label']){const v=el.getAttribute(a);if(v){const t=tr(v);if(t!==v)el.setAttribute(a,t)}}
+  if(el.matches('input[id^=team]')&&/^Lag \d+$/.test(el.value))el.value=el.value.replace(/^Lag/,'Team');
+}
+function trNode(n){
+  if(n.nodeType===3){const p=n.parentElement;if(!p||p.closest('[data-notr],script,style'))return;const v=n.nodeValue,t=tr(v);if(t!==v)n.nodeValue=t;return}
+  if(n.nodeType!==1||n.closest('[data-notr],script,style'))return;
+  [n,...n.querySelectorAll('[placeholder],[title],[aria-label],input[id^=team]')].forEach(el=>{if(!el.closest('[data-notr]')&&el.getAttribute)trAttrs(el)});
+  const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),list=[];let x;while((x=w.nextNode()))list.push(x);list.forEach(trNode);
+}
+new MutationObserver(recs=>{if(lang()!=='en')return;for(const r of recs){if(r.type==='characterData')trNode(r.target);else r.addedNodes.forEach(trNode)}})
+  .observe(document.body,{childList:true,subtree:true,characterData:true});
+{const _c=window.confirm.bind(window),_p=window.prompt.bind(window);window.confirm=m=>_c(tr(m));window.prompt=(m,d)=>_p(tr(m),d)}
 
 /* ---------- BOOT ---------- */
 (function(){const q=new URLSearchParams(location.search).get('r');render();if(q)joinRoom(q)})();
