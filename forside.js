@@ -1,11 +1,11 @@
 // Forsiden: én side per skjerm, og alt i 3D-scenen er en funksjon av scrollposisjonen.
-// I pose() er p = 0 Gul bolle, så velkomstsiden er -1 og DJ-siden er 5.
+// I pose() er p = 0 Gul bolle, så DJ-siden er -2, velkomstsiden -1 og UV-siden 4.
 import * as T from 'three';
 
 const root = document.documentElement, pages = [...document.querySelectorAll('.page')], links = [...document.querySelectorAll('nav a')];
 const theme = document.querySelector('meta[name=theme-color]');
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
-const LAST = pages.length - 1;
+const LAST = pages.length - 1, DJ = 0, HI = 1, VIN = 3; // DJ-siden, velkomstsiden og Vinprofil
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const seg = (p, a, b) => { const t = clamp((p - a) / (b - a)); return t * t * (3 - 2 * t) };
@@ -119,24 +119,54 @@ const setPager = () => root.classList.toggle('pager', pager());
 calm.addEventListener('change', setPager); setPager();
 
 /* ---------- Spilledatoer ---------- */
+let party = 0; // 1 mens du peker på en dato: da koker det på miksepulten
 {
-  const box = document.getElementById('gigs'), next = document.getElementById('neste'), today = new Date().toLocaleDateString('sv');
-  const dates = [...box.querySelectorAll('li')], ahead = dates.filter(li => !(li.hidden = li.dataset.til < today));
-  if (ahead.length) { next.textContent = `Neste: ${ahead[0].children[0].textContent}, ${ahead[0].children[1].textContent}.`; next.hidden = false } else document.getElementById('datoer').hidden = true;
-  document.getElementById('datoer').onclick = () => box.showModal();
-  box.onclick = e => { const r = box.getBoundingClientRect(); if (e.target.matches('button') || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) box.close() };
+  const box = document.getElementById('gigs'), today = new Date().toLocaleDateString('sv');
+  const rows = [...box.children].filter(li => !(li.hidden = li.dataset.dato < today)); box.style.setProperty('--n', Math.max(1, rows.length));
+  // Linjene vokser etter hvor nær musa er, som i Dock på Mac. Målt mot hvileplassene, så de ikke flytter seg unna musa
+  const pick = y => {
+    const r = box.getBoundingClientRect(), h = r.height / rows.length, at = y === undefined ? -9 : (y - r.top) / h;
+    rows.forEach((li, i) => { li.style.setProperty('--g', seg(1 - Math.abs(i + .5 - at) / 2.4, 0, 1).toFixed(3)); li.firstChild.classList.toggle('on', i === Math.floor(at)) });
+    party = at < 0 ? 0 : 1;
+  };
+  const flat = () => getComputedStyle(box).display === 'grid'; // to spalter på liggende mobil: ingen linjer vokser, bare stedet vises
+  const mid = li => { if (flat()) return rows.forEach(r => r.firstChild.classList.toggle('on', r === li)); const r = box.getBoundingClientRect(); pick(r.top + (rows.indexOf(li) + .5) * r.height / rows.length) };
+  box.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; if (flat()) { const li = e.target.closest('li'); if (li) mid(li) } else pick(e.clientY) });
+  box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pick() });
+  box.addEventListener('click', e => { const li = e.target.closest('li'); if (li) e.pointerType === 'touch' && li.firstChild.classList.contains('on') ? pick() : mid(li) }); // nytt trykk på samme dato slår av igjen
+  box.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) mid(e.target.closest('li')) });
+  box.addEventListener('focusout', () => pick());
+}
+
+/* ---------- Booking ---------- */
+const BOOK_TIL = 'https://formsubmit.co/ajax/jeppe@raggan.no'; // FormSubmit-adressen som sender skjemaet videre som e-post
+{
+  const box = document.getElementById('booking'), form = box.querySelector('form'), info = form.querySelector('p'), send = form.querySelector('[type=submit]');
+  document.getElementById('book').onclick = () => { if (box.classList.contains('sendt')) { box.classList.remove('sendt'); form.reset() } info.textContent = ''; box.showModal() };
+  form.querySelector('[type=button]').onclick = () => box.close();
+  form.onsubmit = async e => {
+    e.preventDefault(); if (send.disabled) return;
+    const data = Object.fromEntries(new FormData(form)); send.disabled = true; info.textContent = 'Sender …';
+    try {
+      if (!BOOK_TIL) throw 0;
+      const res = await fetch(BOOK_TIL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...data, _subject: `Booking: ${data.event}, ${data.navn}` }), signal: AbortSignal.timeout(15000) });
+      if (!res.ok || String((await res.json()).success) !== 'true') throw 0;
+      box.classList.add('sendt'); info.textContent = 'Takk! Forespørselen er sendt, og du hører fra meg.';
+    } catch { info.textContent = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.' }
+    send.disabled = false;
+  };
   for (const t of ['touchstart', 'touchmove', 'wheel', 'keydown']) box.addEventListener(t, e => e.stopPropagation(), { passive: true }); // sidene bak skal stå stille
 }
 
 /* ---------- Farger og tekst ---------- */
 const bgs = pages.map(s => s.style.getPropertyValue('--c').trim()), inks = pages.map(s => s.style.getPropertyValue('--i').trim());
-const bar = document.querySelector('header'), dots = document.querySelector('nav'); let current = -1, top = -1;
+const bar = document.querySelector('header'); let current = -1, top = -1;
 function chrome(p) {
   // Teksten viker mens gjenstandene skifter form, så ingenting ligger over dem.
   if (renderer) feet.forEach((f, i) => { f.style.opacity = pager() ? 1 - clamp((Math.abs(p - i) - .08) / .2) : 1 });
   const near = Math.round(p), over = Math.floor(p + .04);
   if (over !== top) { top = over; bar.style.color = inks[over] }
-  bar.classList.toggle('off', p < .7); dots.classList.toggle('off', p < .5);
+  bar.classList.toggle('off', Math.abs(p - HI) < .35);
   if (near !== current) {
     current = near;
     root.style.setProperty('--ink', inks[near]); root.style.setProperty('--nav', pages[near].style.getPropertyValue('--n') || inks[near]); root.style.setProperty('--bg', bgs[near]);
@@ -230,7 +260,7 @@ async function start() {
   { const ix = []; for (let r = 0; r < wineRows - 1; r++) for (let a = 0; a < A; a++) { const i = r * (A + 1) + a, j = i + A + 1; ix.push(i, j, i + 1, i + 1, j, j + 1) } wineGeo.setIndex(ix) }
   wineGeo.setAttribute('top', new T.BufferAttribute(Float32Array.from({ length: wineRows * (A + 1) }, (_, n) => Math.max(0, (Math.floor(n / (A + 1)) - V + 1) / C)), 1));
   // Vin farger lyset som går gjennom den: nesten svart der glasset er tykt, rubinrød der det er tynt.
-  const wine = new T.Mesh(wineGeo, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { back: { value: new T.Color(bgs[2]) } },
+  const wine = new T.Mesh(wineGeo, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { back: { value: new T.Color(bgs[VIN]) } },
     vertexShader: `attribute float top; varying float vTop, vR; varying vec3 vN, vV;
       void main() { vTop = top; vR = length(position.xz); vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
     fragmentShader: `uniform vec3 back; varying float vTop, vR; varying vec3 vN, vV;
@@ -371,13 +401,14 @@ async function start() {
 
 
   /* ---------- DJ: solnedgang over fjellet, to spillere og en mikser ---------- */
-  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ depthWrite: false, uniforms: { sun: { value: new T.Vector3() } },
+  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ depthWrite: false, uniforms: { sun: { value: new T.Vector4() }, day: { value: 1 } },
     vertexShader: 'varying vec2 u;void main(){u=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform vec3 sun; varying vec2 u;
+    fragmentShader: `uniform vec4 sun; uniform float day; varying vec2 u;
       void main() {
         vec3 c = mix(vec3(1., .62, .40), vec3(.89, .36, .27), smoothstep(-.1, .5, u.y));
-        float d = length(vec2(u.x * sun.z, u.y - sun.x));
+        float d = length(vec2(u.x * sun.z - sun.w, u.y - sun.x));
         c += vec3(1., .55, .18) * exp(-d * 5.) * .75 * sun.y;
+        c = mix(vec3(.045, .012, .06) + vec3(.35, .05, .06) * smoothstep(.35, -.5, u.y), c, day); // skumring når du ruller videre
         gl_FragColor = vec4(min(c, 1.), 1.);
         #include <colorspace_fragment>
       }` }));
@@ -393,9 +424,9 @@ async function start() {
       P.setY(i, mix(-6.4, -2.7, seg(t, 0, .7)) + 5.6 * seg(t, .1, .72) * ridge(x * .13 + 7.3, z * .15 + 2.1) * (.4 + 1.05 * side) - 4 * seg(t, .84, 1) - (t < .005 ? 14 : 0));
     }
     g.computeVertexNormals();
-    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { dim: { value: new T.Vector3() } },
+    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { dim: { value: new T.Vector3() }, mist: { value: new T.Color(.02, .004, .024) } },
       vertexShader: 'varying vec3 n,w;void main(){n=normal;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 n, w; uniform vec3 dim;
+      fragmentShader: `varying vec3 n, w; uniform vec3 dim, mist;
         float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float v(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
         float grov(vec2 p) { return v(p) * .5 + v(p * 2.1) * .3 + v(p * 4.7) * .2; }
@@ -405,8 +436,8 @@ async function start() {
           float lit = smoothstep(.18, .86, dot(k, normalize(vec3(.8, .38, .3)))), steep = smoothstep(.66, .5, k.y + (e - .5) * .35);
           vec3 snow = mix(vec3(.20, .095, .27), vec3(1., .47, .36), lit) + vec3(.0, .16, .14) * lit * lit, rock = mix(vec3(.045, .018, .06), vec3(.27, .08, .09), lit);
           vec3 c = mix(snow, rock, steep * .85);
-          c = mix(vec3(.031, .006, .028), c, smoothstep(dim.x, dim.y, gl_FragCoord.y / dim.z));
-          c = mix(c, vec3(.95, .42, .30), .22 * far * far);
+          c *= vec3(.3, .2, .42); c = mix(mist, c, smoothstep(dim.x, dim.y, gl_FragCoord.y / dim.z));
+          c = mix(c, vec3(.95, .42, .30), .066 * far * far);
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
         }` }));
@@ -604,7 +635,7 @@ async function start() {
       }` }), realGlass = glass.children[0].material;
   let em = 1;
   function setType() { // én linje på brede skjermer, tre på høye
-    const U = 24 * Math.tan(Math.PI / 12), k = U / H, pad = parseFloat(getComputedStyle(pages[0]).paddingLeft), foot = feet[0].offsetTop, rows = narrow ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]] : [[0, 1, 2, 3, 4, 5, 6, 7, 8]], text = 'raggan.no';
+    const U = 24 * Math.tan(Math.PI / 12), k = U / H, pad = parseFloat(getComputedStyle(pages[HI]).paddingLeft), foot = feet[HI].offsetTop, rows = narrow ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]] : [[0, 1, 2, 3, 4, 5, 6, 7, 8]], text = 'raggan.no';
     const adv = i => i === 6 ? .34 : glyph(text[i]).adv + .015, wide = rows.map(r => r.reduce((a, i) => a + adv(i), 0)), pitch = .8;
     const topY = narrow ? 34 : 0, room = foot - topY - (narrow ? 30 : 0);
     em = Math.min((W - 2 * pad) / Math.max(...wide), room / (narrow ? .62 + pitch * 2 + .75 : 1.5)) * k;
@@ -619,16 +650,16 @@ async function start() {
   const flat = new T.PlaneGeometry(1, 1);
   const sheets = pages.map((s, i) => { const m = new T.Mesh(flat, new T.MeshBasicMaterial({ color: bgs[i], toneMapped: false })); m.position.z = -2.25; scene.add(m); return m });
   { // Et svakt blått lys bak bokstavene; kornet hindrer striper i overgangen
-    const m = sheets[0].material; m.color.set('#fff'); m.map = paint(512, 512, (c, w, h) => {
-      const g = c.createRadialGradient(w / 2, h * .42, 0, w / 2, h * .42, w * .62); g.addColorStop(0, '#26356F'); g.addColorStop(.45, '#171D3A'); g.addColorStop(1, bgs[0]); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const m = sheets[HI].material; m.color.set('#fff'); m.map = paint(512, 512, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h * .42, 0, w / 2, h * .42, w * .62); g.addColorStop(0, '#26356F'); g.addColorStop(.45, '#171D3A'); g.addColorStop(1, bgs[HI]); c.fillStyle = g; c.fillRect(0, 0, w, h);
       const d = c.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { const k = rnd(-1.5, 1.5); d.data[i] += k; d.data[i + 1] += k; d.data[i + 2] += k } c.putImageData(d, 0, 0) });
   }
   const titles = pages.map((s, i) => {
     const m = new T.Mesh(flat, new T.ShaderMaterial({ toneMapped: false, uniforms: { map: { value: null }, a: { value: new T.Color(bgs[i]) }, b: { value: new T.Color(inks[i]) } },
       vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform sampler2D map;uniform vec3 a,b;varying vec2 u;void main(){gl_FragColor=' + (i === LAST ? 'vec4(b,texture2D(map,u).r)' : 'vec4(mix(a,b,texture2D(map,u).r),1.)') + ';\n#include <colorspace_fragment>\n}', transparent: i === LAST }));
+      fragmentShader: 'uniform sampler2D map;uniform vec3 a,b;varying vec2 u;void main(){gl_FragColor=' + (i === DJ ? 'vec4(b,texture2D(map,u).r)' : 'vec4(mix(a,b,texture2D(map,u).r),1.)') + ';\n#include <colorspace_fragment>\n}', transparent: i === DJ }));
     m.position.z = -2.2; m.userData.h2 = s.querySelector('h1,h2'); scene.add(m); return m });
-  titles[LAST].renderOrder = 1;
+  titles[DJ].renderOrder = 1;
   let W, H, px, narrow, spots, dot, lift0 = 0;
   let coarse = false;
   function resize() {
@@ -639,12 +670,14 @@ async function start() {
     narrow = cam.aspect < .9;
     // På høye skjermer får gjenstanden plassen mellom tittelen og teksten, ellers midten av skjermen.
     spots = pages.map((s, i) => {
+      if (i === DJ) return narrow ? { x: .24 * viewW, y: -.1, k: Math.min(viewW / 4.1, 1.08) } : { x: (H < 560 ? .16 : .1) * viewW, y: -.02, k: clamp(viewW / 9.3, .5, 1.08) }; // til høyre for datoene
+      const h = s.querySelector('h1,h2'), u = 24 * tan / H;
       if (!narrow) return { y: -.02, k: clamp(viewW / 4.35, .5, 1.08) };
-      const h = s.querySelector('h1,h2'), a = h.offsetTop + h.offsetHeight, b = s.querySelector('.foot').offsetTop, u = 24 * tan / H;
-      const k = Math.min(viewW / 4.35, (b - a) * u / [3.4, 3.4, 3.7, 3.2, 3.7, 4.2, 4.7][i], 1.08);
-      return { y: (H / 2 - (a + b) / 2) * u + (i === LAST ? .2 * k : 0), k };
+      const a = h.offsetTop + h.offsetHeight, b = s.querySelector('.foot').offsetTop;
+      const k = Math.min(viewW / 4.35, (b - a) * u / [4.7, 3.4, 3.4, 3.7, 3.2, 3.7, 4.2][i], 1.08);
+      return { y: (H / 2 - (a + b) / 2) * u, k };
     });
-    spots[0] = spots[1];
+    spots[HI] = spots[HI + 1];
     titles.forEach((m, i) => {
       const el = m.userData.h2, size = parseFloat(getComputedStyle(el).fontSize), w = el.offsetWidth, h = Math.ceil(size * 1.3), k = Math.min(2, devicePixelRatio);
       m.material.uniforms.map.value?.dispose();
@@ -654,33 +687,35 @@ async function start() {
     });
     setType();
     mount.scale.x = narrow ? .55 : 1; // På høye skjermer skal fjellet være mørkt fra teksten og ned
-    const text = 1 - feet[LAST].offsetTop / H; lift0 = narrow ? Math.max(0, text - .35) * 17 : 0;
-    mount.material.uniforms.dim.value.set(narrow ? text - .02 : .12, narrow ? text + .22 : .46, renderer.domElement.height); sky.scale.set(24.8 * cam.aspect * 1.05, 24.8, 1);
+    const text = .42; lift0 = narrow ? Math.max(0, text - .35) * 17 : 0;
+    mount.material.uniforms.dim.value.set(narrow ? .2 : .1, narrow ? .5 : .46, renderer.domElement.height); sky.scale.set(24.8 * cam.aspect * 1.05, 24.8, 1);
     sheets.forEach(m => m.scale.set(W * px * 1.1, (pages[0].offsetHeight + 3) * px, 1));
     dirty = true;
   }
 
   /* ---------- Scenen som funksjon av p ---------- */
   const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
-  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
+  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, hype = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
   function pose(p) {
     const pageH = pages[0].offsetHeight;
-    titles.forEach((m, i) => { const d = p + 1 - i; m.position.y = (m.userData.y + d * pageH) * px; const on = Math.abs(d) < 1; m.visible = on && i > 0;
-      sheets[i].position.y = d * pageH * px; sheets[i].visible = on && i < LAST });
-    const n = clamp(Math.floor(p + 1), 0, LAST - 1), f = seg(p + 1 - n, .2, .8), K = mix(spots[n].k, spots[n + 1].k, f), Y = mix(spots[n].y, spots[n + 1].y, f) + (narrow ? .1 : 0);
-    const TAN = Math.tan(Math.PI / 12), U = 24 * TAN, dj = p - 4;
-    world.scale.setScalar(K); world.position.y = Y;
+    titles.forEach((m, i) => { const d = p + 2 - i; m.position.y = (m.userData.y + d * pageH) * px; const on = Math.abs(d) < 1; m.visible = on && i !== HI;
+      sheets[i].position.y = d * pageH * px; sheets[i].visible = on && i !== DJ });
+    const n = clamp(Math.floor(p + 2), 0, LAST - 1), f = seg(p + 2 - n, .2, .8), K = mix(spots[n].k, spots[n + 1].k, f), Y = mix(spots[n].y, spots[n + 1].y, f) + (narrow ? .1 : 0), X = mix(spots[n].x || 0, spots[n + 1].x || 0, f);
+    const TAN = Math.tan(Math.PI / 12), U = 24 * TAN;
+    // away: 1 på DJ-siden, 0 på velkomsten. dj er hvor langt DJ-scenen er kommet, enter hvor langt bokstavene er kommet.
+    const away = clamp(-1 - p), dj = Math.min(away < .3 ? away * 1.4 : .42 + .58 * (away - .3) / .7, intro < 1 ? mix(.45, 1, intro) : 1), enter = 1 - clamp(away / .74);
+    world.scale.setScalar(K); world.position.set(X, Y, 0);
     // Legg ballen på et punkt på skjermen (x, y og radius i skjermhøyder), uansett dybde
-    const place = (x, y, rad, z = 0) => { const u = (24 - 2 * z) * TAN; ball.position.set(x * u / K, (y * u - Y) / K, z / K); ball.scale.setScalar(rad * u / R / K) };
+    const place = (x, y, rad, z = 0) => { const u = (24 - 2 * z) * TAN; ball.position.set((x * u - X) / K, (y * u - Y) / K, z / K); ball.scale.setScalar(rad * u / R / K) };
 
     // Gul bolle: åpen i ro, lukker seg til en ball, blir rød og faller i glasset
-    const openA = seg(p, -.46, -.05) * (1 - seg(p, .06, .4)), sunIn = seg(p, 3.45, 3.75), uv = seg(p, 3.6, 3.97) * (1 - seg(dj, .02, .24));
+    const openA = seg(p, -.46, -.05) * (1 - seg(p, .06, .4)), sunIn = seg(p, 3.45, 3.75), uv = seg(p, 3.6, 3.97);
     ball.visible = p < .9 || (p > 1.3 && p < 1.64) || p > 3.45;
     const toRed = seg(p, .34, .5), drained = seg(p, .66, .9);
     lid.morphTargetInfluences[0] = p < 1 ? seg(p, .5, .61) : 0;
     lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1; lack.specularIntensity = 1;
     if (p < 0) { // Punktumet i raggan.no løsner, vokser og blir til bollen
-      const t = seg(p, -.95, -.38), n = clamp((intro - .35) / .65), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) * .12 * (1 - t);
+      const t = seg(p, -.95, -.38), n = clamp((enter - .47) / .53), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) * .12 * (1 - t);
       place(mix(dot.x, 0, t), mix(dot.y, Y / U, t) + hop * (.6 - dot.y) + jump + Math.sin(t * Math.PI) * .06, mix(dot.r, R * K / U, t), .1 * (1 - t));
       ball.position.y -= .5 * openA; ball.rotation.set(openA * .42, 0, (1 - t) * 5 + b * 4);
       lack.color.copy(yellow); wet.value = 0; lack.roughness = .32;
@@ -733,68 +768,70 @@ async function start() {
     }
 
     // UV-indeks: ballen er sola, strålene spretter ut og brillene felles ut og lander
-    rays.visible = p > 3.5 && dj < .4; specs.visible = p > 3.5 && (dj < .4 || dj > .68);
+    rays.visible = p > 3.5; specs.visible = p > 3.5 || dj > .68;
     if (specs.parent !== (dj > .5 ? head : world)) (dj > .5 ? head : world).add(specs);
     specs.scale.setScalar(1);
     if (p > 3.5) {
       rays.position.set(0, -.12, -.25); rays.rotation.z = (1 - uv) * 1.6;
       rays.children.forEach((g, i) => { const t = seg(uv, i / 14 * .4, .6 + i / 14 * .4), m = g.children[0]; m.position.y = mix(.9, 1.74, t); m.scale.setScalar(t + .0001) });
-      const land = seg(p, 3.62, 3.96) * (1 - seg(dj, .02, .36)); specs.position.set(0, mix(4.6, .14, land), 1.24); specs.rotation.set((1 - land) * -.7, (1 - land) * .6, 0);
+      const land = seg(p, 3.62, 3.96); specs.position.set(0, mix(4.6, .14, land), 1.24); specs.rotation.set((1 - land) * -.7, (1 - land) * .6, 0);
       arms.forEach(h => h.rotation.y = -h.userData.d * (1 - seg(p, 3.62, 3.86)) * 1.45);
-      if (dj > .5) { const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .42, (1 - on) * 1.2, 0) } // solas briller lander på Jeppe og skyves opp i håret
     }
+    if (dj > .5) { arms.forEach(h => h.rotation.y = 0); const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .42, (1 - on) * 1.2, 0) } // solbrillene lander på Jeppe og skyves opp i håret
+
     // Velkomst: bokstavene detter på plass, tingene fra appene svever rundt, og alt skytes ut når du ruller
-    letters.visible = p < -.36; wine.material.uniforms.back.value.set(bgs[2]).multiplyScalar(letters.visible ? .5 : 1); glass.children[0].material = letters.visible ? thinGlass : realGlass;
+    letters.visible = p < -.36 && away < .74; wine.material.uniforms.back.value.set(bgs[VIN]).multiplyScalar(letters.visible ? .5 : 1); glass.children[0].material = letters.visible ? thinGlass : realGlass;
     if (letters.visible) {
       const t = clamp((p + .985) / .64), fly = t * t * (2.2 - 1.2 * t), c = calm.matches ? 0 : clock, vw = U * cam.aspect / 2, vh = U / 2;
       hops.forEach((o, i) => {
         if (!o.m) return;
-        const q = clamp((intro * 1.75 - i * .085) / .8), land = q < .55 ? 1 - (q / .55) ** 2 : .13 * Math.sin((q - .55) / .45 * Math.PI) * (1 - q) * 2, up = Math.sin(o.j * Math.PI) * .42 * em, turn = o.j * o.j * (3 - 2 * o.j) * Math.PI * 2;
+        const q = clamp((enter * 1.75 - i * .085) / .8), land = q < .55 ? 1 - (q / .55) ** 2 : .13 * Math.sin((q - .55) / .45 * Math.PI) * (1 - q) * 2, up = Math.sin(o.j * Math.PI) * .42 * em, turn = o.j * o.j * (3 - 2 * o.j) * Math.PI * 2;
         o.m.scale.setScalar(em); o.m.position.set(o.x + o.out.x * fly * (vw * 1.3 + 2), o.y + land * (vh + em) + up + Math.sin(c * 1.5 + i * .9) * .022 * em + o.out.y * fly * 7.5, fly * 4.5 + up * .5);
         o.m.rotation.set(o.spin.x * fly + my * .22 + land * .5, turn + o.spin.y * fly + mx * .38 + Math.sin(c * .9 + i) * .05, o.spin.z * fly + land * o.spin.z * .3);
       });
       // x og y er andeler av halve skjermen, z og størrelse i scenens mål
       const hover = (g, i, x, y, z, size) => {
-        const pop = calm.matches ? 1 : seg(intro, .45 + i * .08, .8 + i * .06), d = Math.hypot(x, y) || 1;
+        const pop = calm.matches ? 1 : seg(enter, .45 + i * .08, .8 + i * .06), d = Math.hypot(x, y) || 1;
         g.visible = true; g.scale.setScalar((size * pop + .0001) / K);
         g.position.set((x * vw + x / d * fly * (vw * 1.3 + 2) + mx * z * .12) / K, (y * vh + y / d * fly * 7 + Math.sin(c * .8 + i * 2) * .09 - my * z * .1 - Y) / K, (z + fly * 3) / K);
       };
-      const N3 = narrow, under = (dot.y - dot.r) * U, foot = (H / 2 - feet[0].offsetTop) * U / H, low = (under + foot) / 2 / vh + .012, fit = clamp((under - foot) / 1.3, .45, 1.1), s = N3 ? clamp(cam.aspect / .46, .8, 1.3) : clamp(cam.aspect / 1.6, .7, 1.1);
+      const N3 = narrow, under = (dot.y - dot.r) * U, foot = (H / 2 - feet[HI].offsetTop) * U / H, low = (under + foot) / 2 / vh + .012, fit = clamp((under - foot) / 1.3, .45, 1.1), s = N3 ? clamp(cam.aspect / .46, .8, 1.3) : clamp(cam.aspect / 1.6, .7, 1.1);
       const roll = .3 + Math.sin(c * .7) * .07 + fly * 2;
       hover(glass, 0, N3 ? .52 : .76, N3 ? low : .42, N3 ? .3 : -.9, N3 ? .36 * fit : .8 * s); glass.rotation.set(.22, 0, -roll); crown.visible = spray.visible = false; pour(1.05, Math.tan(clamp(roll, -1, 1)) + Math.sin(c * 1.4) * .06, Math.cos(c * 1.1) * .04, .012, c * .02);
       hover(phones, 1, N3 ? -.5 : -.74, N3 ? low + .01 : .56, N3 ? .3 : -.9, N3 ? .5 * fit : 1.02 * s); phones.rotation.set(-.15 + my * .2, .5 + Math.sin(c * .6) * .2 + fly * 3, .28);
       phones.children.forEach((g, i) => { g.visible = i === 2; if (g.visible) { g.position.set(0, 0, 0); g.rotation.z = 0 } });
       hover(deck, 2, N3 ? .42 : .1, N3 ? .8 : -.52, N3 ? -.9 : .5, (N3 ? .72 : 1.02) * s); deck.rotation.set(-.25 + my * .2, .3 + Math.sin(c * .5 + 1) * .22 - fly * 2, -.12);
       deck.children.forEach((g, i) => { g.visible = i < 4; if (g.visible) { const a = (1.5 - i) * .3; g.position.set(-Math.sin(a) * 1.5, Math.cos(a) * 1.5 - 1.5, i * .03); g.rotation.z = a } });
-      const g1 = hops[N3 ? 0 : 2], g2 = hops[N3 ? 1 : 3], wear = seg(intro, .8, 1), gx = (g1.x + g2.x) / 2;
-      hover(specs, 3, 0, 0, 0, em * (N3 ? .42 : .46)); specs.position.set((gx + g1.out.x * fly * 5) / K, (g1.y + (N3 ? .66 : .34) * em + mix(1.6, 0, calm.matches ? 1 : wear) + fly * 6 - Y) / K, (.2 * em + fly * 5) / K); specs.rotation.set(my * .2 + fly * 2 - (N3 ? .1 : 0), mx * .3, fly * 1.5 + (N3 ? .1 : -.04)); arms.forEach(h => h.rotation.y = 0);
+      if (dj <= .5) { const g1 = hops[N3 ? 0 : 2], g2 = hops[N3 ? 1 : 3], wear = seg(enter, .8, 1), gx = (g1.x + g2.x) / 2;
+      hover(specs, 3, 0, 0, 0, em * (N3 ? .42 : .46)); specs.position.set((gx + g1.out.x * fly * 5) / K, (g1.y + (N3 ? .66 : .34) * em + mix(1.6, 0, calm.matches ? 1 : wear) + fly * 6 - Y) / K, (.2 * em + fly * 5) / K); specs.rotation.set(my * .2 + fly * 2 - (N3 ? .1 : 0), mx * .3, fly * 1.5 + (N3 ? .1 : -.04)); arms.forEach(h => h.rotation.y = 0) }
     }
 
-    // DJ: sola synker, UV-siden løftes som et sceneteppe, og fjellet og utstyret kommer opp
+    // DJ: sola går opp, og fjellet, utstyret og Jeppe kommer opp foran. Baklengs når du ruller videre: sola går ned og det blir natt
     sky.visible = mount.visible = dj > 0; rig.visible = dj > .42;
-    wall.material.opacity = .2 * seg(p, -.96, -.6) * (1 - seg(dj, .2, .42)); sun.color.set('#FFFFFF').lerp(dusk, seg(dj, .3, .8));
+    wall.material.opacity = .2 * seg(p, -.96, -.6) ; sun.color.set('#FFFFFF').lerp(dusk, seg(dj, .3, .8));
     if (dj > 0) {
-      const size = narrow ? .125 : .16, s0 = (Y - .12 * K) / U, r0 = .98 * R * K / U, rise = seg(dj, .46, .95), down = seg(dj, 0, .4), beat = calm.matches ? 0 : Math.max(0, 1 - clock * BPS % 1 * 2.2);
-      const y = dj < .44 ? mix(s0, -.27, down) : mix(-.27, (Y + .5 * K) / U, rise), rad = dj < .44 ? mix(r0, .1, down) : mix(.1, size, rise);
-      place(0, y, rad, dj < .44 ? 0 : -29);
-      rays.position.copy(ball.position); rays.position.z -= .13; rays.scale.setScalar(ball.scale.x / .98);
-      lack.color.copy(yellow).lerp(ember, seg(dj, .2, .7)); lack.emissive.copy(ember).multiplyScalar(seg(dj, .3, .8) * .85); lack.envMapIntensity = lack.clearcoat = 1 - .85 * seg(dj, .4, .8);
-      sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + beat * .12), cam.aspect * 1.05);
+      const size = narrow ? .125 : .16, rise = seg(dj, .46, .95), beat = calm.matches ? 0 : Math.max(0, 1 - clock * BPS % 1 * 2.2);
+      const y = mix(-.7, (Y + .5 * K) / U, rise);
+      if (dj > .44) {
+        place(X / U, y, size, -29);
+        lack.color.copy(yellow).lerp(ember, seg(dj, .2, .7)); lack.emissive.copy(ember).multiplyScalar(seg(dj, .3, .8) * .85); lack.envMapIntensity = lack.clearcoat = 1 - .85 * seg(dj, .4, .8);
+      }
+      sky.material.uniforms.day.value = seg(away, .3, .95) * .14; sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + beat * .12), cam.aspect * 1.05, X / U);
       mount.position.y = mix(-9, lift0, seg(dj, .3, .92));
       const up = seg(dj, .45, .78), open = seg(dj, .66, .97), on = seg(dj, .78, 1) * 1.2;
       rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .86 : .92); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
       [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.46 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
       jogs.forEach((g, i) => g.rotation.z = -(clock * 3.4 + dj * 7) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * .24 + dj + i * .37);
       glow.forEach(g => g.m.color.copy(g.c).multiplyScalar(mix(.12, 1, seg(on, g.at, g.at + .2))));
-      for (let c = 0; c < 4; c++) { const v = on > .5 ? 2 + (c < 2 ? 5 : 3.4) * beat + 2.4 * Math.abs(Math.sin(clock * (5 + c * 1.7) + c)) : 0; for (let k = 0; k < 10; k++) leds.setColorAt(c * 10 + k, LED[k >= v ? 3 : k > 7 ? 2 : k > 5 ? 1 : 0]) }
+      for (let c = 0; c < 4; c++) { const v = on > .5 ? 2 + (c < 2 ? 5 : 3.4) * beat + 2.4 * Math.abs(Math.sin(clock * (5 + c * 1.7) + c)) + hype * 3 : 0; for (let k = 0; k < 10; k++) leds.setColorAt(c * 10 + k, LED[k >= v ? 3 : k > 7 ? 2 : k > 5 ? 1 : 0]) }
       leds.instanceColor.needsUpdate = true;
       const come = seg(dj, .6, .9), lift = seg(dj, .76, .99), sway2 = calm.matches ? 0 : Math.sin(clock * BPS * Math.PI);
       me.visible = come > 0; me.position.set(sway2 * .02, mix(-1.55, .3, come) - beat * .035, -.78); me.scale.setScalar(mix(.6, 1.04, come)); me.rotation.set(.04, sway2 * .05, sway2 * -.012);
       head.rotation.set(.1 + beat * .09 + my * .15, -.16 + sway2 * .06 + mx * .4, .05 + sway2 * .03);
       mixArm.H.set(-.3 + sway2 * .03, -.93 + beat * .02, .86); reach(mixArm, poleL);
-      popArm.H.set(mix(.45, 1.06, lift), mix(-.8, .1, lift) + beat * .07 * lift, mix(.5, .3, lift)); reach(popArm, poleR);
-    } else { rays.scale.setScalar(1); me.visible = false }
-    const sway = seg(p, -.6, 0) * (1 - seg(dj, 0, .3)); world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
+      popArm.H.set(mix(.45, 1.06, lift), mix(-.8, .1, lift) + beat * (.07 + hype * .16) * lift, mix(.5, .3, lift)); reach(popArm, poleR);
+    } else me.visible = false;
+    const sway = seg(p, -.6, 0) ; world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
   }
 
   let cur = where(), prev = performance.now(), px0 = cur, slow = .014;
@@ -807,12 +844,13 @@ async function start() {
     mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5)); slosh = (tmx - mx) * .35;
     // Klarer ikke telefonen 50 bilder i sekundet, tegner vi litt grovere i stedet for å hakke
     if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
-    if ((cur > LAST - .4 || cur < .65) && !calm.matches) { clock += dt; dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
+    hype = mix(hype, party, 1 - Math.exp(-dt * 8));
+    if (cur < 1.65 && !calm.matches) { clock += dt * (1 + hype * .5); dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
     for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / .75);
     // Tegn bare når noe har endret seg
     if (!dirty && cur === px0 && intro === 1 && Math.abs(tmx - mx) + Math.abs(tmy - my) < .0006) return;
     dirty = intro < 1; px0 = cur;
-    chrome(cur); pose(cur - 1); renderer.render(scene, cam);
+    chrome(cur); pose(cur - 2); renderer.render(scene, cam);
   }
   resize(); addEventListener('resize', resize);
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { tmx = e.clientX / W * 2 - 1; tmy = e.clientY / H * 2 - 1 } }, { passive: true });
@@ -820,14 +858,14 @@ async function start() {
   document.getElementById('scene').addEventListener('webglcontextrestored', () => dirty = true);
   // Bokstavene hopper når du tar på dem, eller drar musa over
   const poke = e => {
-    if (cur > .15 || intro < 1 || calm.matches) return;
+    if (Math.abs(cur - HI) > .15 || calm.matches) return;
     const k = 24 * Math.tan(Math.PI / 12) / H, x = (e.clientX - W / 2) * k, y = (H / 2 - e.clientY) * k;
     hops.forEach((o, i) => { const mid = i === 6 ? 0 : .27 * em; if (o.j === 1 && Math.abs(x - o.x) < .3 * em && Math.abs(y - o.y - mid) < .4 * em) o.j = 0 });
   };
   addEventListener('pointerdown', poke, { passive: true }); addEventListener('pointermove', e => { if (e.pointerType === 'mouse') poke(e) }, { passive: true });
   // Tegn hver scene én gang først, så ingenting må lages mens du drar
   const wait = intro; intro = 1;
-  for (const p of [-1, .6, .75, 1, 1.7, 3, 4, 5]) { pose(p); renderer.render(scene, cam) }
+  for (const p of [-2, -1.45, -1, .6, .75, 1, 1.7, 3, 4]) { pose(p); renderer.render(scene, cam) }
   intro = wait;
   root.classList.add('gl'); prev = performance.now();
   requestAnimationFrame(frame);

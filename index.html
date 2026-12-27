@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>raggan.no · Små apper fra Jeppe</title>
-<meta name="description" content="Gul bolle, Vinprofil, Rummy, Chicago, Amerikaner og UV-indeks. Små apper fra Jeppe, rett i nettleseren. Og DJ Jeppe, for booking.">
-<meta name="theme-color" content="#0E0F15">
+<title>DJ Jeppe · raggan.no</title>
+<meta name="description" content="Se når og hvor DJ Jeppe spiller, og book på Instagram. Her ligger også appene hans: Gul bolle, Vinprofil, kortspill, poengark og UV-indeks.">
+<meta name="theme-color" content="#4A1B3C">
 <link rel="icon" href="gulbolle/icon-192.png">
 <link rel="apple-touch-icon" href="gulbolle/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +18,7 @@
 html{-webkit-text-size-adjust:100%;scroll-snap-type:y mandatory;scrollbar-width:none;background:var(--bg)}
 html::-webkit-scrollbar{display:none}
 html.pager{scroll-snap-type:none;overscroll-behavior:none;touch-action:pinch-zoom}html.zoomed{touch-action:auto}
-:root{--bg:#0E0F15;--ink:#FFFFFF;--pad:clamp(20px,3.4vw,56px);--ease:cubic-bezier(.16,1,.3,1);
+:root{--bg:#4A1B3C;--ink:#FFF3E8;--pad:clamp(20px,3.4vw,56px);--ease:cubic-bezier(.16,1,.3,1);
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 body{margin:0;color:var(--ink);font:500 20px/1.4 "Anybody",system-ui,sans-serif;font-stretch:100%;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 ::selection{background:var(--ink);color:var(--bg)}
@@ -26,7 +26,7 @@ a{color:inherit}
 #scene{position:fixed;inset:0;width:100%;height:100lvh;z-index:0;pointer-events:none;display:block}
 
 header{position:fixed;z-index:3;top:0;left:0;right:0;padding:calc(var(--st) + 22px) var(--pad) 0;color:var(--ink);transition:color .4s,opacity .3s;pointer-events:none}
-header.off,nav.off{opacity:0;visibility:hidden}
+header.off{opacity:0;visibility:hidden}
 header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weight:700;line-height:1.3;text-decoration:none;pointer-events:auto}
 
 .page{position:relative;height:100lvh;min-height:520px;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;
@@ -37,8 +37,8 @@ header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weig
 .page :is(h1,h2){margin:0;font-weight:900;font-stretch:var(--s,extra-expanded);line-height:.95;letter-spacing:-.03em;white-space:nowrap;text-align:center;
   font-size:min(calc((100vw - 2*var(--pad))/var(--k)),30svh)}
 .gl .page :is(h1,h2){color:transparent}
-#hjem h1{margin-block:auto}
-#dj{background:linear-gradient(#F2A08C 45%,#32102F 75%)}.gl #dj{background:none}#dj p{max-width:27ch}#dj .foot{--i:#FFFFFF;--c:#32102F;color:#FFFFFF}
+#hjem h2{margin-block:auto}
+#dj{background:linear-gradient(#4A1B3C,#260B2A)}.gl #dj{background:none}
 .foot{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:24px 40px}
 .foot p{margin:0;max-width:32ch;text-wrap:pretty}
 .foot p+p{margin-top:10px}
@@ -51,13 +51,28 @@ header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weig
 a:focus-visible,button:focus-visible{outline:3px solid currentColor;outline-offset:4px}
 .btn:focus-visible{outline-color:var(--i)}
 
-dialog#gigs{--i:#FFFFFF;--c:#32102F;border:0;margin:auto;width:min(560px,100vw - 24px);max-height:calc(100dvh - 24px);padding:32px clamp(20px,5vw,36px) 28px;border-radius:32px;background:var(--c);color:var(--i);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
-#gigs::backdrop{background:rgba(20,6,20,.62)}html:has(#gigs[open]){overflow:hidden}
-#gigs h2{margin:0 0 14px;font-size:min(32px,7vw);font-weight:900;font-stretch:expanded;line-height:1;letter-spacing:-.02em}
-#gigs ol{list-style:none;margin:0;padding:0}
-#gigs li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;padding:10px 0;border-top:1px solid rgba(255,255,255,.18);font-size:18px}
-#gigs li[hidden]{display:none}#gigs li span{color:#FFC9A8}
-#gigs p{margin:18px 0 20px;font-size:16px;text-wrap:pretty}#gigs .btn{width:100%}
+/* Spilledatoene: --g (0 til 1) er hvor nær musa er, --n er antall datoer. Begge settes av forside.js */
+#dj{--dis:#260B2A}#dj h1{font-size:min(calc((100vw - 2*var(--pad))/var(--k)),21svh)}
+#dj .foot{--i:#FFF3E8;--c:#32102F;color:#FFF3E8;flex:1;min-height:0;margin-top:clamp(14px,3.4svh,34px);flex-direction:column;align-items:flex-start;justify-content:space-between;gap:16px}
+#dj .foot::before{content:"";position:absolute;z-index:-1;inset:-30px auto -400px calc(var(--pad)*-1);width:min(44vw,640px);background:linear-gradient(90deg,var(--dis) 35%,transparent);-webkit-mask:linear-gradient(transparent,#000 90px);mask:linear-gradient(transparent,#000 90px);pointer-events:none}
+#gigs{list-style:none;margin:0;padding:0;flex:1;min-height:0;width:min(100%,400px);max-height:calc(var(--n,15)*46px);display:flex;flex-direction:column;container-type:size}
+#gigs li{--g:0;flex:calc(1 + var(--g)*.5) 1 0;min-height:0;display:flex;align-items:center;transition:flex-grow .16s ease-out}#gigs li[hidden]{display:none}
+#gigs button{--f:min(calc(64cqh/var(--n,15)),21px);display:flex;align-items:baseline;gap:.55em;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:var(--f);line-height:1;white-space:nowrap;cursor:pointer;touch-action:manipulation;
+  transform:scale(calc(1 + var(--g)*.42));transform-origin:0 50%;transition:transform .16s ease-out,opacity .2s}
+#gigs i{text-align:left;font-style:normal;font-weight:500;font-size:.72em;width:2.1em;opacity:.8}#gigs b{font-weight:700;letter-spacing:-.015em;min-width:7.3em;text-align:left}
+#gigs span{font-weight:500;font-size:.78em;opacity:.8;transition:opacity .2s}#gigs .on span{opacity:1}
+@media (hover:hover){#gigs:has(.on) button:not(.on){opacity:.6}}
+#gigs button:focus-visible{outline-offset:2px;border-radius:4px}
+@media (max-height:740px) and (min-aspect-ratio:1/1){#dj h1{font-size:min(calc((100vw - 2*var(--pad))/var(--k)),17svh)}}
+.go .ig{width:56px;padding:0;flex:none}
+#booking{--i:#32102F;--c:#FFF3E8;border:0;margin:auto;width:min(480px,100vw - 24px);max-height:calc(100dvh - 24px);padding:30px clamp(20px,5vw,34px) 26px;border-radius:30px;background:var(--c);color:var(--i);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#booking::backdrop{background:rgba(30,8,32,.6)}
+#booking h2{margin:0 0 18px;font-size:32px;font-weight:900;font-stretch:expanded;line-height:1.1;letter-spacing:-.03em}
+#booking label{display:block;margin-top:14px;font-size:15px;font-weight:700}
+#booking :is(input,select){display:block;width:100%;height:52px;margin-top:6px;padding:0 16px;border:2px solid #A98E9F;border-radius:14px;background:#FFFFFF;color:var(--i);font:500 17px "Anybody",system-ui,sans-serif;-webkit-appearance:none;appearance:none}
+#booking [hidden]{display:none}#booking :is(input,select):focus-visible{outline:3px solid #FF3D7F;outline-offset:1px;border-color:var(--i)}
+#booking p{min-height:1.4em;margin:14px 0;font-size:16px;font-weight:600}#booking .go{flex-wrap:nowrap}#booking .btn{flex:1}#booking .btn:disabled{opacity:.6;cursor:default}
+#booking.sendt :is(label,[type=submit]){display:none}
 
 nav{position:fixed;z-index:3;right:calc(var(--pad) - 16px);top:50%;transform:translateY(-50%);color:var(--nav,var(--ink));transition:color .4s,opacity .3s}
 nav a{display:grid;place-items:center;width:44px;height:44px;border-radius:22px}
@@ -69,29 +84,60 @@ nav a[aria-current]::before{height:28px;background:currentColor}
   body{font-size:17px}
   .page{padding-bottom:calc(var(--sb) + var(--bar) + 60px)}
   .foot{flex-direction:column;align-items:stretch;gap:18px}
-  .foot p,#dj p{max-width:36ch}
+  .foot p{max-width:36ch}
   .go{justify-content:stretch}.btn{flex:1 1 40%;padding:0 12px}
-  nav.off{opacity:1;visibility:visible}
   nav{top:auto;bottom:calc(var(--sb) + 8px);left:50%;right:auto;transform:translateX(-50%);display:flex}
   nav a[aria-current]::before{height:10px;width:28px}
+  #dj .foot::before{width:62vw;background:linear-gradient(90deg,var(--dis) 48%,transparent)}#gigs{width:60%}#gigs i{width:1.9em}
+  /* Stedet står under datoen, ikke over figuren */
+  #gigs button{--f:min(calc(46cqh/var(--n,15)),17px);display:grid;grid-template-columns:auto 1fr;gap:3px .5em;text-align:left}#gigs b{min-width:0}#gigs span{grid-column:2;font-size:.7em}
+  #dj .go{align-self:stretch;flex-wrap:nowrap;gap:8px}#dj .btn{flex:1 1 0;font-size:min(16px,4vw);padding:0 6px;min-height:52px}#dj .btn.line:not(.ig){flex-grow:1.6}#dj .ig{flex:none;width:52px}
 }
+@media (max-width:560px) and (max-height:700px){#gigs button{--f:calc(56cqh/var(--n,15))}#gigs button:not(.on) span{display:none}} /* små mobiler: stedet kommer når du trykker */
+@media (max-width:350px){#dj .btn{font-size:12px;padding:0 2px}}
 @media (max-height:560px) and (min-aspect-ratio:1/1){
   body{font-size:16px}header{padding-top:calc(var(--st) + 10px)}header a{font-size:14px}
-  nav{display:none}#dj .go{flex-direction:column}
+  nav{display:none}
   .page{min-height:0;padding-top:calc(var(--st) + 38px);padding-bottom:calc(var(--sb) + var(--bar) + 14px)}
   .page :is(h1,h2){font-size:min(calc((100vw - 2*var(--pad))/var(--k)),22svh)}
   .foot p{max-width:36ch}.foot p+p{margin-top:4px}.small{font-size:14px}.btn{min-height:46px;padding:0 20px;font-size:16px}
+  #dj .foot{margin-top:6px;gap:8px}#dj .btn{min-height:40px;font-size:14px}#dj .ig{width:40px}#dj .ig svg{width:20px}
+  #gigs{display:grid;grid-auto-flow:column;grid-template-rows:repeat(8,1fr);justify-content:start;gap:0 26px;width:auto;align-self:stretch}#gigs button{--f:14px}#gigs b{min-width:0}#gigs i,#gigs button:not(.on) span{display:none}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-snap-type:none}.btn,nav a::before,header,nav{transition:none}.btn:hover,.btn:active{transform:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-snap-type:none}.btn,nav a::before,header,nav{transition:none}#gigs *{transition:none!important}.btn:hover,.btn:active{transform:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
-<header><a href="#hjem">raggan.no</a></header>
+<header><a href="#dj">raggan.no</a></header>
 <main>
+  <section class="page" id="dj" style="--c:#4A1B3C;--i:#FFF3E8;--k:7.84;--s:extra-expanded">
+    <h1>DJ Jeppe</h1>
+    <div class="foot">
+      <!-- Én linje per kveld. Datoer som er passert, skjules av forside.js. -->
+      <ol id="gigs" aria-label="Spilledatoer">
+        <li data-dato="2026-12-30"><button type="button"><i>ons</i> <b>30. desember</b> <span>Boiler Arena, Stavkroa</span></button></li>
+        <li data-dato="2027-01-15"><button type="button"><i>fre</i> <b>15. januar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-01-16"><button type="button"><i>lør</i> <b>16. januar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-01-22"><button type="button"><i>fre</i> <b>22. januar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-01-23"><button type="button"><i>lør</i> <b>23. januar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-02-19"><button type="button"><i>fre</i> <b>19. februar</b> <span>Stavkroa</span></button></li>
+        <li data-dato="2027-02-26"><button type="button"><i>fre</i> <b>26. februar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-02-27"><button type="button"><i>lør</i> <b>27. februar</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-03-05"><button type="button"><i>fre</i> <b>5. mars</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-03-06"><button type="button"><i>lør</i> <b>6. mars</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-04-03"><button type="button"><i>lør</i> <b>3. april</b> <span>Stavkroa</span></button></li>
+        <li data-dato="2027-04-09"><button type="button"><i>fre</i> <b>9. april</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-04-10"><button type="button"><i>lør</i> <b>10. april</b> <span>Skarsnuten</span></button></li>
+        <li data-dato="2027-04-24"><button type="button"><i>lør</i> <b>24. april</b> <span>Stavkroa</span></button></li>
+        <li data-dato="2027-04-30"><button type="button"><i>fre</i> <b>30. april</b> <span>Skarsnuten</span></button></li>
+      </ol>
+      <div class="go"><button class="btn" id="book" type="button" aria-haspopup="dialog">Book</button><a class="btn line" href="https://soundcloud.com/jeppehr">Hør på SoundCloud</a><a class="btn line ig" href="https://www.instagram.com/jeppehr/" aria-label="Instagram"><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg></a></div>
+    </div>
+  </section>
   <section class="page" id="hjem" style="--c:#0E0F15;--i:#FFFFFF;--k:8.9">
-    <h1>raggan.no</h1>
+    <h2>raggan.no</h2>
     <div class="foot">
       <p>Små hverdagsapper og kortspill, laget av Jeppe.</p>
       <div class="go"><a class="btn" href="#gulbolle">Rull ned og se hva vi har</a></div>
@@ -133,41 +179,27 @@ nav a[aria-current]::before{height:28px;background:currentColor}
       <div class="go"><a class="btn" href="uv/">Sjekk UV nå</a></div>
     </div>
   </section>
-  <section class="page" id="dj" style="--c:#F2A08C;--i:#32102F;--n:#FFFFFF;--k:7.84;--s:extra-expanded">
-    <h2>DJ Jeppe</h2>
-    <div class="foot">
-      <div><p>Groovy feelgood house fra Hemsedal og Oslo.</p>
-      <p id="neste" hidden></p></div>
-      <div class="go"><button class="btn line" type="button" id="datoer">Se spilledatoer</button><a class="btn" href="https://www.instagram.com/jeppehr/">Book på Instagram</a><a class="btn" href="https://soundcloud.com/jeppehr">Hør på SoundCloud</a></div>
-    </div>
-  </section>
 </main>
-<dialog id="gigs" aria-labelledby="gigs-t">
-  <h2 id="gigs-t">Her spiller jeg</h2>
-  <ol>
-    <!-- data-til er siste kveld. Datoer som er passert, skjules av forside.js. -->
-    <li data-til="2026-12-30"><b>30. desember</b><span>Boiler Arena, Stavkroa</span></li>
-    <li data-til="2027-01-16"><b>15. og 16. januar</b><span>Skarsnuten</span></li>
-    <li data-til="2027-01-23"><b>22. og 23. januar</b><span>Skarsnuten</span></li>
-    <li data-til="2027-02-19"><b>19. februar</b><span>Stavkroa</span></li>
-    <li data-til="2027-02-27"><b>26. og 27. februar</b><span>Skarsnuten</span></li>
-    <li data-til="2027-03-06"><b>5. og 6. mars</b><span>Skarsnuten</span></li>
-    <li data-til="2027-04-03"><b>3. april</b><span>Stavkroa</span></li>
-    <li data-til="2027-04-10"><b>9. og 10. april</b><span>Skarsnuten</span></li>
-    <li data-til="2027-04-24"><b>24. april</b><span>Stavkroa</span></li>
-    <li data-til="2027-04-30"><b>30. april</b><span>Skarsnuten</span></li>
-  </ol>
-  <p>Vil du booke meg? Send en melding på <a href="https://www.instagram.com/jeppehr/">Instagram</a>, så finner vi en dato.</p>
-  <button class="btn" type="button">Lukk</button>
+<dialog id="booking" aria-labelledby="bookt">
+  <form>
+    <h2 id="bookt">Book meg</h2>
+    <label>Navn<input name="navn" autocomplete="name" required maxlength="100"></label>
+    <label>E-post<input name="email" type="email" autocomplete="email" required maxlength="200"></label>
+    <label>Telefonnummer<input name="telefon" type="tel" autocomplete="tel" required maxlength="30" pattern="[0-9+ \(\)\-]{8,}" title="Minst 8 sifre"></label>
+    <label>Type event<select name="event" required><option value="" disabled selected>Velg</option><option>Privat fest</option><option>Bryllup</option><option>Firmafest</option><option>Klubb eller bar</option><option>Festival</option><option>Annet</option></select></label>
+    <input name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
+    <p role="status"></p>
+    <div class="go"><button class="btn line" type="button">Lukk</button><button class="btn" type="submit">Send</button></div>
+  </form>
 </dialog>
 <nav aria-label="Sidene">
-  <a href="#hjem" aria-label="Forsiden" aria-current="true"></a>
+  <a href="#dj" aria-label="DJ Jeppe" aria-current="true"></a>
+  <a href="#hjem" aria-label="Om raggan.no"></a>
   <a href="#gulbolle" aria-label="Gul bolle"></a>
   <a href="#vin" aria-label="Vinprofil"></a>
   <a href="#uten" aria-label="Kortspill uten kortstokk"></a>
   <a href="#poeng" aria-label="Poengark"></a>
   <a href="#uv" aria-label="UV-indeks"></a>
-  <a href="#dj" aria-label="DJ Jeppe"></a>
 </nav>
 <script src="gulbolle/forklaring.js"></script>
 <script type="module" src="forside.js"></script>
