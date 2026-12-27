@@ -283,52 +283,76 @@ async function start() {
   wineGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(wineRows * (A + 1) * 3), 3));
   { const ix = []; for (let r = 0; r < wineRows - 1; r++) for (let a = 0; a < A; a++) { const i = r * (A + 1) + a, j = i + A + 1; ix.push(i, j, i + 1, i + 1, j, j + 1) } wineGeo.setIndex(ix) }
   wineGeo.setAttribute('top', new T.BufferAttribute(Float32Array.from({ length: wineRows * (A + 1) }, (_, n) => Math.max(0, (Math.floor(n / (A + 1)) - V + 1) / C)), 1));
+  wineGeo.setAttribute('thick', new T.BufferAttribute(new Float32Array(wineRows * (A + 1)), 1)); // fra flaten og ut til glasset
   // Vin farger lyset som går gjennom den: nesten svart der glasset er tykt, rubinrød der det er tynt.
-  const wine = new T.Mesh(wineGeo, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { back: { value: new T.Color(bgs[VIN]) } },
-    vertexShader: `attribute float top; varying float vTop, vR; varying vec3 vN, vV;
-      void main() { vTop = top; vR = length(position.xz); vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
-    fragmentShader: `uniform vec3 back; varying float vTop, vR; varying vec3 vN, vV;
+  const wine = new T.Mesh(wineGeo, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { back: { value: new T.Color(bgs[VIN]) }, bowl: { value: new T.Vector4() }, turn: { value: 0 } },
+    vertexShader: `attribute float top, thick; varying float vTop, vR, vThick; varying vec3 vN, vV, vP, vEye;
+      void main() { vTop = top; vThick = thick; vP = position; vEye = inverse(modelViewMatrix)[3].xyz; vR = length(position.xz); vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `uniform vec3 back; uniform vec4 bowl; uniform float turn; uniform mat3 normalMatrix; varying float vTop, vR, vThick; varying vec3 vN, vV, vP, vEye;
       float lamp(vec3 r, vec3 d, float w) { return smoothstep(1. - w, 1. - w * .4, dot(r, normalize(d))); }
       void main() {
         vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.) n = -n;
         float face = dot(n, v), surface = step(.0001, vTop), F = .03 + .97 * pow(1. - face, 5.);
-        float deep = mix(2. * vR * face, .34 + 1.9 * smoothstep(0., .5, vTop), surface);
-        vec3 c = back * vec3(.95, .6, .5) * exp(-${ABSORB} * deep) + vec3(.0075, .0004, .0012);
+        float across = 2. * vR * face, swirl = smoothstep(.05, .9, bowl.y), inner = 0., ang = atan(vP.z, vP.x);
+        if (swirl > 0.) { // synslinjen går gjennom hulrommet i virvelen: trekk fra den biten, så lyset slipper gjennom der det er tomt
+          vec3 d = normalize(vP - vEye); float a = max(bowl.y * dot(d.xz, d.xz), 1e-4), b = d.y - 2. * bowl.y * dot(vP.xz, d.xz) - dot(bowl.zw, d.xz), e = vP.y - bowl.x - bowl.y * dot(vP.xz, vP.xz) - dot(bowl.zw, vP.xz), q = b * b + 4. * a * e;
+          if (q > 0.) { q = sqrt(q); float near = max((b - q) / (2. * a), 0.), gap = max(0., min((b + q) / (2. * a), across) - near); across -= swirl * gap;
+            vec3 at = vP + d * near, m = normalize(normalMatrix * vec3(-2. * bowl.y * at.xz - bowl.zw, 1.).xzy), k = reflect(-v, dot(m, v) < 0. ? -m : m); // innsiden av virvelen blinker også
+            inner = swirl * smoothstep(0., .3, gap) * (lamp(k, vec3(-.3, .72, .5), .16) + lamp(k, vec3(.8, .3, .5), .1)); }
+        }
+        float deep = mix(across, mix(.34 + 1.9 * smoothstep(0., .5, vTop), vThick * 1.5, swirl), surface);
+        deep = mix(deep, max(.58, (1. + 5.5 * smoothstep(.3, 5., bowl.y)) * deep) * (1. + .36 * sin(2. * ang - turn + vP.y * 3.4) + .2 * sin(5. * ang - turn * 1.6 - vP.y * 5.)), swirl); // striper som løper rundt med vinen
+        vec3 c = back * mix(vec3(1.), vec3(.95, .6, .5), mix(1., smoothstep(0., .22, deep), swirl)) * exp(-${ABSORB} * deep) + vec3(.0075, .0004, .0012);
         float glow = pow(max(dot(n, normalize(vec3(.55, -.75, .35))), 0.), 4.) * (1. - surface); // lyset samler seg nede på skyggesiden
         c += vec3(.07, .0015, .003) * glow;
         // Blank væske: studiolampene speiler seg, og ringene på overflaten bryter speilbildet
         vec3 r = reflect(-v, n);
         float light = lamp(r, vec3(-.3, .72, -.62), .1) + lamp(r, vec3(-.5, .8, .4), .09) + .6 * lamp(r, vec3(.95, .12, .1), .05);
-        c += mix(vec3(.05, .035, .035), vec3(.62, .55, .55), surface) * light * (F + .12) + back * F * .16 * surface;
+        c += mix(vec3(.05, .035, .035), vec3(.62, .55, .55), surface) * light * (F + .12) + back * F * .16 * surface + vec3(.5, .2, .2) * inner * exp(-1.6 * deep) * (1. - surface);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
   wine.frustumCulled = false; glass.add(wine);
-  function pour(level, tx, tz, ring = 0, t = 0, dip = 0) { // ring = hvor urolig overflaten er, dip = hvor dypt virvelen suger midten ned
+  // Vinen under en virvel: flaten er en skål, y = h + k * r². Jo brattere skål, jo mer samles vinen i et bånd der glasset er bredest, og bunnen blir tom
+  const cross = (f, lo, hi) => { for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (f(m)) lo = m; else hi = m } return (lo + hi) / 2 }; // f er sann ved lo og usann ved hi
+  function pour(level, tx, tz, ring = 0, t = 0, suck = 0) { // ring = hvor urolig overflaten er, suck = 0–1: hvor hardt virvelen presser vinen ut til siden
     wine.visible = level > .03; if (!wine.visible) return;
-    const P = wineGeo.attributes.position; let n = 0;
+    const k = 21 * suck ** 1.8, crest = mix(level, 1.52, suck), h = crest - k * radius(crest) ** 2;
+    const P = wineGeo.attributes.position, D = wineGeo.attributes.thick, edge = radius(level); let n = 0;
+    wine.material.uniforms.bowl.value.set(h, k, tx, tz);
+    const rims = Array.from({ length: A + 1 }, (_, a) => {
+      const th = a / A * Math.PI * 2, cx = Math.cos(th), sz = Math.sin(th), lean = cx * tx + sz * tz;
+      let hi = clamp(level + lean * edge, .02, 2.05), lo = 0;
+      if (k > .01) {
+        const wet = y => { const r = radius(y); return h + k * r * r + lean * r > y }; let y = 2.05;
+        while (y > .1 && !wet(y)) y -= .1; hi = cross(wet, y, y + .1);
+        while (y > 0 && wet(y)) y -= .1; lo = y > 0 ? Math.min(hi, cross(v => !wet(v), y, y + .1)) : 0; // her slipper vinen bunnen
+      }
+      return { cx, sz, lean, hi, lo, R1: radius(hi), R0: lo && radius(lo) };
+    });
     for (let r = 0; r < wineRows; r++) for (let a = 0; a <= A; a++) {
-      const th = a / A * Math.PI * 2, cx = Math.cos(th), sz = Math.sin(th), rim = radius(level);
-      const surf = clamp(level + dip + rim * (cx * tx + sz * tz), .02, 2.05), q = r < V ? 0 : (r - V + 1) / C;
-      const y = (r < V ? surf * r / (V - 1) : mix(surf, level + dip, q) - 2 * dip * q * (2 - q)) + (q && ring * (Math.cos((1 - q) * 15 - t * 170) * (.35 + q * q) + .5 * Math.sin(3 * th + t * 60) * q * (1 - q) * 4) * Math.min(1, q * 6));
-      const rad = (r < V ? radius(y) : radius(surf) * (1 - (r - V + 1) / C)) * .985;
-      P.setXYZ(n++, cx * rad, y + .012, sz * rad);
+      const { cx, sz, lean, hi, lo, R1, R0 } = rims[a], th = a / A * Math.PI * 2, q = r < V ? 0 : (r - V + 1) / C, rr = mix(R1, R0, q);
+      const y = (r < V ? mix(lo, hi, r / (V - 1)) : k > .01 ? h + k * rr * rr + lean * rr : mix(hi, level, q)) + (q && ring * (Math.cos((1 - q) * 15 - t * 170) * (.35 + q * q) + .5 * Math.sin(3 * th + t * 60) * q * (1 - q) * 4) * Math.min(1, q * 6));
+      const rad = (r < V ? radius(y) : rr) * .985;
+      D.setX(n, Math.max(0, radius(y) - rad)); P.setXYZ(n++, cx * rad, y + .012, sz * rad);
     }
-    P.needsUpdate = true; wineGeo.computeVertexNormals();
+    P.needsUpdate = D.needsUpdate = true; wineGeo.computeVertexNormals();
   }
   world.add(glass); wine.castShadow = true;
   // Virvelen: glasset (gx, gz) følger musa, og vinen (x, z) henger etter i en fjær med litt demping. Kjører du i sirkel, løper bølgen rundt som på vinsmaking
-  const swirl = { gx: 0, gz: 0, x: 0, z: 0, vx: 0, vz: 0, dip: 0 };
+  const swirl = { gx: 0, gz: 0, x: 0, z: 0, vx: 0, vz: 0, turn: 0, suck: 0, phase: 0 };
   function stir(dt, ax, az) {
     const W0 = 7.5, o = swirl;
     for (let n = Math.ceil(dt * 120), h = dt / n; n > 0; n--) {
       const f = 1 - Math.exp(-14 * h), dx = (ax - o.gx) * f, dz = (az - o.gz) * f; o.gx += dx; o.gz += dz;
       o.vx += (W0 * W0 * (o.gx - o.x) + 1.3 * (dx / h - o.vx)) * h; o.vz += (W0 * W0 * (o.gz - o.z) + 1.3 * (dz / h - o.vz)) * h;
       o.x += o.vx * h; o.z += o.vz * h;
-      o.dip = mix(o.dip, .24 * Math.tanh(Math.abs((o.x - o.gx) * o.vz - (o.z - o.gz) * o.vx) * .5), 1 - Math.exp(-4 * h));
+      const x = o.x - o.gx, z = o.z - o.gz, m = x * x + z * z;
+      o.turn = mix(o.turn, (x * (o.vz - dz / h) - z * (o.vx - dx / h)) / (m + .003), 1 - Math.exp(-5 * h)); // hvor fort bølgen løper rundt; risting fram og tilbake gir null
+      const pull = Math.tanh(Math.sqrt(m) * 4) * clamp(Math.abs(o.turn) / 7) ** 1.5; o.phase += o.turn * h; o.suck = mix(o.suck, pull, 1 - Math.exp(-(pull > o.suck ? 2.6 : 1.3) * h));
     }
-    return Math.hypot(o.x - o.gx, o.z - o.gz) + Math.hypot(o.vx, o.vz) * .1 + o.dip > .008; // sant så lenge vinen er i bevegelse
+    return Math.hypot(o.x - o.gx, o.z - o.gz) + Math.hypot(o.vx, o.vz) * .1 + o.suck > .008; // sant så lenge vinen er i bevegelse
   }
 
   /* Strålen, kronen og dråpene. Alt er en funksjon av p, så spruten går baklengs når du sveiper tilbake. */
@@ -877,10 +901,10 @@ async function start() {
     jet.visible = false; const gIn = seg(p, .36, .6), gOut = seg(p, 1.22, 1.5); glass.visible = gIn > 0 && gOut < 1;
     if (glass.visible) {
       glass.scale.setScalar(1); glass.position.set(0, mix(-6, -.5, gIn) - gOut * 6, 0); glass.rotation.set(.2, 0, Math.sin(clamp((p - .7) / .5) * Math.PI * 2) * .1 + gOut * .5);
-      const calmer = 1 - seg(p, .8, 1), wave = Math.sin(clamp((p - .72) / .28) * Math.PI * 5) * calmer * .24, level = 1.12 * seg(p, .69, .93) * (1 - seg(p, 1.08, 1.36));
-      const on = seg(p, .88, 1) * (1 - seg(p, 1.06, 1.2)), sx = swirl.x - swirl.gx, sz = swirl.z - swirl.gz, m = Math.hypot(sx, sz), tilt = m && .5 * Math.tanh(m * 1.4) / m * on, lx = swirl.gx * .16 * on, lz = swirl.gz * .12 * on;
+      const calmer = 1 - seg(p, .8, 1), wave = Math.sin(clamp((p - .72) / .28) * Math.PI * 5) * calmer * .24, level = 1.02 * seg(p, .69, .93) * (1 - seg(p, 1.08, 1.36));
+      const on = seg(p, .88, 1) * (1 - seg(p, 1.06, 1.2)), sx = swirl.x - swirl.gx, sz = swirl.z - swirl.gz, m = Math.hypot(sx, sz), tilt = m && (.5 - .27 * swirl.suck) * Math.tanh(m * 1.4) / m * on, lx = swirl.gx * .16 * on, lz = swirl.gz * .12 * on;
       glass.position.x += swirl.gx * .34 * on; glass.position.z = swirl.gz * .4 * on; glass.rotation.z -= lx; glass.rotation.x += lz;
-      pour(level, wave + sx * tilt + Math.tan(lx), wave * .5 + sz * tilt + Math.tan(lz), .075 * seg(p, .7, .74) * calmer * Math.min(1, level * 2), p, swirl.dip * on);
+      pour(level, wave + sx * tilt + Math.tan(lx), wave * .5 + sz * tilt + Math.tan(lz), .075 * seg(p, .7, .74) * calmer * Math.min(1, level * 2), p, swirl.suck * on); wine.material.uniforms.turn.value = swirl.phase % (Math.PI * 10);
       splash(p, level, HANG - R * 1.12 * ball.scale.x);
     }
 
