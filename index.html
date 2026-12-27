@@ -46,6 +46,7 @@ header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weig
 .go{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:28px;background:var(--i);color:var(--c);
   font-weight:800;font-size:18px;text-decoration:none;white-space:nowrap;touch-action:manipulation;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.btn.line{background:var(--c);color:var(--i);border:2px solid}
 .btn:active{transform:scale(.96)}
 a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
 .btn:focus-visible{outline-color:var(--i)}
@@ -92,7 +93,7 @@ nav a[aria-current]::before{height:28px;background:currentColor}
     <h2>Gul bolle</h2>
     <div class="foot">
       <p>Alle skriver lapper på egen mobil. Så skal laget gjette dem: først forklart, så mimet, til slutt med bare én lyd.</p>
-      <div class="go"><a class="btn" href="gulbolle/">Spill Gul bolle</a></div>
+      <div class="go"><a class="btn line" href="gulbolle/forklaring.mp4" data-forklaring>Se forklaring</a><a class="btn" href="gulbolle/">Spill Gul bolle</a></div>
     </div>
   </section>
   <section class="page" id="vin" style="--c:#F7B4C0;--i:#560C22;--k:7.42">
@@ -141,6 +142,7 @@ nav a[aria-current]::before{height:28px;background:currentColor}
   <a href="#uv" aria-label="UV-indeks"></a>
   <a href="#dj" aria-label="DJ Jeppe"></a>
 </nav>
+<script src="gulbolle/forklaring.js"></script>
 <script type="module" src="forside.js"></script>
 </body>
 </html>
