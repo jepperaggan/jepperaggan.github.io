@@ -307,13 +307,14 @@ tr.win td{color:var(--pink)}
 <div class="sheet" id="menu" onclick="if(event.target===this)closeSheet('menu')"><div class="panel" id="menuPanel"></div></div>
 <div class="sheet" id="wsheet" onclick="if(event.target===this)closeSheet('wsheet')"><div class="panel" id="wpanel"></div></div>
 
+<script src="forklaring.js"></script>
 <script>
 /* ===== Config ===== */
 const SB='https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/';
 const KEY='sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW';
 const H={apikey:KEY,'Content-Type':'application/json'};
 const LKEY='gulbolle_v2';
-const BUILD='20261220220040';
+const BUILD='20261227161411';
 const RTYPES={
   forklar:{key:'forklar',name:'Forklar',verb:'forklare',does:'forklarer',col:'Forkl.',rule:'Forklar med ord, men ikke si selve ordet.',award:['🗣️','Beste forklarer']},
   mime:{key:'mime',name:'Mime',verb:'mime',does:'mimer',col:'Mime',rule:'Ingen ord og ingen lyder. Bare miming.',award:['🕺','Beste mimer']},
@@ -601,6 +602,7 @@ function vHome(){
   return header(false)+`
   <h1>Gul bolle</h1>
   <p class="lede">Alle skriver lappene sine på egen mobil. Så bruker performeren én skjerm, dommeren en annen, og TV-en viser klokka.</p>
+  <button class="btn outline" data-forklaring><span aria-hidden="true">▶︎</span>Forklaring</button>
   ${DBERR?'<div class="card" style="background:var(--yellow-soft)"><b>Databasen er ikke satt opp ennå.</b><p class="small" style="margin:6px 0 0">Kjør SQL-en i Supabase, eller spill på én mobil inntil videre.</p></div>':''}
   <div class="card"><p class="label">Starte et spill</p>
     <p class="small" style="margin:0">Én person lager spillet og deler koden med resten.</p>
@@ -1503,7 +1505,7 @@ const I18N={
  'Alle skriver lappene sine på egen mobil. Så bruker performeren én skjerm, dommeren en annen, og TV-en viser klokka.':'Everyone writes their slips on their own phone. Then the performer uses one screen, the judge another, and the TV shows the clock.',
  'Databasen er ikke satt opp ennå.':"The database isn't set up yet.",'Databasen er ikke satt opp ennå':"The database isn't set up yet",
  'Kjør SQL-en i Supabase, eller spill på én mobil inntil videre.':'Run the SQL in Supabase, or play on one phone for now.',
- 'Starte et spill':'Start a game','Én person lager spillet og deler koden med resten.':'One person creates the game and shares the code with the others.',
+ 'Forklaring':'How to play (video in Norwegian)','Starte et spill':'Start a game','Én person lager spillet og deler koden med resten.':'One person creates the game and shares the code with the others.',
  'Egen kode (valgfritt), f.eks. GUTTA':'Custom code (optional)','Lag nytt spill':'Create new game','Bli med':'Join','Kode, f.eks. KQBT':'Code, e.g. KQBT',
  'Fortsett spillet på denne mobilen':'Continue the game on this phone','Spill på én mobil (uten nett)':'Play on one phone (offline)',
  'spill':'games','runder':'rounds','spillere':'players',
