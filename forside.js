@@ -139,7 +139,7 @@ let party = 0; // 1 mens du peker på en dato: da koker det på miksepulten
 }
 
 /* ---------- Booking ---------- */
-const BOOK_TIL = 'https://formsubmit.co/ajax/jeppe@raggan.no'; // FormSubmit-adressen som sender skjemaet videre som e-post
+const BOOK_TIL = 'https://formsubmit.co/ajax/67bc66b43ccd8cc82ee22c733c2d31ca'; // FormSubmit sender skjemaet videre som e-post. Koden står for adressen
 {
   const box = document.getElementById('booking'), form = box.querySelector('form'), info = form.querySelector('p'), send = form.querySelector('[type=submit]');
   document.getElementById('book').onclick = () => { if (box.classList.contains('sendt')) { box.classList.remove('sendt'); form.reset() } info.textContent = ''; box.showModal() };
@@ -148,10 +148,10 @@ const BOOK_TIL = 'https://formsubmit.co/ajax/jeppe@raggan.no'; // FormSubmit-adr
     e.preventDefault(); if (send.disabled) return;
     const data = new URLSearchParams(new FormData(form)); data.set('_subject', `Booking: ${data.get('event')}, ${data.get('navn')}`); send.disabled = true; info.textContent = 'Sender … det kan ta noen sekunder.';
     try {
-      if (!BOOK_TIL) throw 0;
-      const res = await fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, signal: AbortSignal.timeout(45000) }); // skjemadata, ikke JSON: da slipper vi en treg forhåndssjekk
-      if (!res.ok || String((await res.json()).success) !== 'true') throw 0;
-      box.classList.add('sendt'); info.textContent = 'Takk! Forespørselen er sendt, og du hører fra meg.';
+      // Skjemadata, ikke JSON: da slipper vi en treg forhåndssjekk. FormSubmit leverer ofte uten å svare, så etter 12 s sier vi det som det er
+      const svar = fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, keepalive: true }).then(async res => { if (!res.ok || String((await res.json()).success) !== 'true') throw 0; return true });
+      const sikker = await Promise.race([svar, new Promise(r => setTimeout(r, 12000, false))]); svar.catch(() => {});
+      box.classList.add('sendt'); info.textContent = sikker ? 'Takk! Forespørselen er sendt, og du hører fra meg.' : 'Takk! Forespørselen er sendt, men jeg har ikke fått bekreftet at den kom fram. Hører du ikke fra meg, skriv på Instagram: jeppehr.';
     } catch { info.textContent = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.' }
     send.disabled = false;
   };
