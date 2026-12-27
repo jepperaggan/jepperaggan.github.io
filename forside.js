@@ -123,13 +123,13 @@ let party = 0, alle = 0; // party: 1 mens du peker på en dato, da koker det på
 {
   const box = document.getElementById('gigs'), today = new Date().toLocaleDateString('sv');
   const mer = document.getElementById('mer'), igjen = [...box.children].filter(li => li.dataset.dato >= today);
-  const helg = igjen.filter(li => new Date(li.dataset.dato) - new Date(igjen[0].dataset.dato) <= 2 * 864e5); // neste spilling og resten av den helgen
+  const neste = igjen.slice(0, 3); // den tredje toner ut, så det ser ut som listen fortsetter
   let rows;
   const vis = () => {
-    rows = alle ? igjen : helg; [...box.children].forEach(li => { li.hidden = !rows.includes(li); li.style.animationDelay = rows.indexOf(li) * 18 + 'ms' });
+    rows = alle ? igjen : neste; [...box.children].forEach(li => { li.hidden = !rows.includes(li); li.classList.toggle('ut', !alle && !mer.hidden && li === rows[2]); li.style.animationDelay = rows.indexOf(li) * 18 + 'ms' });
     box.style.setProperty('--n', Math.max(1, rows.length)); box.classList.toggle('alle', !!alle); mer.textContent = alle ? 'Se mindre' : 'Se mer'; mer.setAttribute('aria-expanded', !!alle);
   };
-  mer.hidden = helg.length === igjen.length; mer.onclick = () => { alle = 1 - alle; pick(); vis() };
+  mer.hidden = neste.length === igjen.length; mer.onclick = () => { alle = 1 - alle; pick(); vis() };
   // Linjene vokser etter hvor nær musa er, som i Dock på Mac. Målt mot hvileplassene, så de ikke flytter seg unna musa
   const pick = y => {
     const r = box.getBoundingClientRect(), h = r.height / rows.length, at = y === undefined ? -9 : (y - r.top) / h;
@@ -217,12 +217,23 @@ async function start() {
   let seed = 7; const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647 };
 
   /* ---------- Ballen / bollen / sola ---------- */
-  const ABSORB = 'vec3(2.6, 8.6, 7.1)', wet = { value: 0 };
+  const ABSORB = 'vec3(2.6, 8.6, 7.1)', wet = { value: 0 }, disco = { value: 0 };
   const R = 1.3, ball = new T.Group(), lack = new T.MeshPhysicalMaterial({ color: '#FFCB00', roughness: .32, clearcoat: 1, clearcoatRoughness: .06, side: T.DoubleSide });
-  lack.onBeforeCompile = s => { // wet = 1: samme vin i dråpen som i glasset
-    s.uniforms.wet = wet;
-    s.fragmentShader = 'uniform float wet;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.7, .3, .28) * exp(-${ABSORB} * abs(dot(normal, normalize(vViewPosition))) * 1.3), wet);`);
+  lack.onBeforeCompile = s => { // wet = 1: samme vin i dråpen som i glasset. disco = 1: speilfliser i gull
+    s.uniforms.wet = wet; s.uniforms.disco = disco;
+    s.vertexShader = 'varying vec3 vFlis;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlis = position;');
+    s.fragmentShader = 'uniform float wet, disco; uniform mat3 normalMatrix; varying vec3 vFlis;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.7, .3, .28) * exp(-${ABSORB} * abs(dot(normal, normalize(vViewPosition))) * 1.3), wet);
+      if (disco > 0.) {
+        vec3 q = normalize(vFlis); float D = PI / 26., rad = (floor(asin(clamp(q.y, -1., 1.)) / D) + .5) * D, antall = max(3., floor(PI2 * cos(rad) / D)), u = (atan(q.z, q.x) + PI) / PI2 * antall;
+        float lon = (floor(u) + .5) / antall * PI2 - PI, tilf = fract(sin(dot(vec2(floor(u), rad), vec2(127.1, 311.7))) * 43758.5453);
+        vec2 kant = abs(fract(vec2(u, asin(clamp(q.y, -1., 1.)) / D)) - .5); float fuge = smoothstep(.5, .43, max(kant.x, kant.y));
+        vec3 flis = normalize(normalMatrix * vec3(cos(rad) * cos(lon), sin(rad), cos(rad) * sin(lon)) + (tilf - .5) * .09), v = normalize(vViewPosition), sp = reflect(-v, flis);
+        normal = normalize(mix(normal, flis, disco)); roughnessFactor = mix(roughnessFactor, .16, disco); metalnessFactor = disco;
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.10, .03, .02), mix(vec3(1., .5, .08), vec3(1., .74, .26), tilf), fuge), disco);
+        float glimt = pow(max(dot(sp, normalize(vec3(-.45, .62, .64))), 0.), 26.) + .8 * pow(max(dot(sp, normalize(vec3(.75, .1, .65))), 0.), 40.) + .5 * pow(max(dot(sp, normalize(vec3(-.2, -.7, .7))), 0.), 30.);
+        totalEmissiveRadiance += disco * fuge * (vec3(1., .72, .3) * glimt * 1.5 + vec3(.32, .10, .03) * (.35 + tilf * .5));
+      }`);
   };
   const half = (() => {
     const pts = [], th = .1, n = 40;
@@ -414,14 +425,16 @@ async function start() {
 
 
   /* ---------- DJ: solnedgang over fjellet, to spillere og en mikser ---------- */
-  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ depthWrite: false, uniforms: { sun: { value: new T.Vector4() }, day: { value: 1 } },
+  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ depthWrite: false, uniforms: { sun: { value: new T.Vector4() }, day: { value: 1 }, spin: { value: 0 } },
     vertexShader: 'varying vec2 u;void main(){u=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `uniform vec4 sun; uniform float day; varying vec2 u;
+    fragmentShader: `uniform vec4 sun; uniform float day, spin; varying vec2 u;
       void main() {
         vec3 c = mix(vec3(1., .62, .40), vec3(.89, .36, .27), smoothstep(-.1, .5, u.y));
         float d = length(vec2(u.x * sun.z - sun.w, u.y - sun.x));
         c += vec3(1., .55, .18) * exp(-d * 5.) * .75 * sun.y;
         c = mix(vec3(.045, .012, .06) + vec3(.35, .05, .06) * smoothstep(.35, -.5, u.y), c, day); // skumring når du ruller videre
+        float v = atan(u.y - sun.x, u.x * sun.z - sun.w), s = pow(.5 + .5 * sin(v * 9. + spin), 7.) + .7 * pow(.5 + .5 * sin(v * 14. - spin * .7 + 1.3), 9.) + .5 * pow(.5 + .5 * sin(v * 5. + spin * .5 + 4.), 12.);
+        c += vec3(1., .66, .24) * s * exp(-d * 2.1) * .3 * sun.y; // stråler fra discokula
         gl_FragColor = vec4(min(c, 1.), 1.);
         #include <colorspace_fragment>
       }` }));
@@ -437,9 +450,9 @@ async function start() {
       P.setY(i, mix(-6.4, -2.7, seg(t, 0, .7)) + 5.6 * seg(t, .1, .72) * ridge(x * .13 + 7.3, z * .15 + 2.1) * (.4 + 1.05 * side) - 4 * seg(t, .84, 1) - (t < .005 ? 14 : 0));
     }
     g.computeVertexNormals();
-    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { dim: { value: new T.Vector3() }, mist: { value: new T.Color(.02, .004, .024) } },
+    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { spin: { value: 0 }, dim: { value: new T.Vector3() }, mist: { value: new T.Color(.02, .004, .024) } },
       vertexShader: 'varying vec3 n,w;void main(){n=normal;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `varying vec3 n, w; uniform vec3 dim, mist;
+      fragmentShader: `varying vec3 n, w; uniform vec3 dim, mist; uniform float spin;
         float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float v(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
         float grov(vec2 p) { return v(p) * .5 + v(p * 2.1) * .3 + v(p * 4.7) * .2; }
@@ -449,7 +462,9 @@ async function start() {
           float lit = smoothstep(.18, .86, dot(k, normalize(vec3(.8, .38, .3)))), steep = smoothstep(.66, .5, k.y + (e - .5) * .35);
           vec3 snow = mix(vec3(.20, .095, .27), vec3(1., .47, .36), lit) + vec3(.0, .16, .14) * lit * lit, rock = mix(vec3(.045, .018, .06), vec3(.27, .08, .09), lit);
           vec3 c = mix(snow, rock, steep * .85);
-          c *= vec3(.3, .2, .42); c = mix(mist, c, smoothstep(dim.x, dim.y, gl_FragCoord.y / dim.z));
+          c *= vec3(.3, .2, .42);
+          vec2 g = vec2(w.x * .8 + spin * .9, w.y * .9 - w.z * .45), i = floor(g); float t = h(i); // lysprikker fra discokula
+          c += vec3(1., .6, .2) * step(.52, t) * smoothstep(.2, .1, length(fract(g) - .5 - vec2(h(i + 7.) - .5, h(i + 3.) - .5) * .5)) * (.12 + .3 * t) * (.35 + .65 * lit); c = mix(mist, c, smoothstep(dim.x, dim.y, gl_FragCoord.y / dim.z));
           c = mix(c, vec3(.95, .42, .30), .066 * far * far);
           gl_FragColor = vec4(c, 1.);
           #include <colorspace_fragment>
@@ -771,7 +786,11 @@ async function start() {
     narrow = cam.aspect < .9;
     // På høye skjermer får gjenstanden plassen mellom tittelen og teksten, ellers midten av skjermen.
     spots = pages.map((s, i) => {
-      if (i === DJ) return narrow ? { x: 0, side: .24 * viewW, y: -.1, k: Math.min(viewW / 4.1, 1.08) } : { x: (H < 560 ? .16 : .1) * viewW, y: -.02, k: clamp(viewW / 9.3, .5, 1.08) }; // til høyre for datoene
+      if (i === DJ && narrow) { // mellom de tre datoene og knappene
+        const at = q => s.querySelector(q).getBoundingClientRect().top - s.getBoundingClientRect().top, a = at('.foot') + 3 * 44 + 6, b = at('.go'), u = 24 * tan / H, k = Math.min(viewW / 4.1, (b - a) * u / 3.85, 1.08);
+        return { x: 0, side: .24 * viewW, y: (H / 2 - (a + b) / 2) * u + .21 * k - .1, k };
+      }
+      if (i === DJ) return { x: (H < 560 ? .16 : .1) * viewW, y: -.02, k: clamp(viewW / 9.3, .5, 1.08) }; // til høyre for datoene
       const h = s.querySelector('h1,h2'), u = 24 * tan / H;
       if (!narrow) return { y: -.02, k: clamp(viewW / 4.35, .5, 1.08) };
       const a = h.offsetTop + h.offsetHeight, b = s.querySelector('.foot').offsetTop;
@@ -795,7 +814,7 @@ async function start() {
   }
 
   /* ---------- Scenen som funksjon av p ---------- */
-  const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
+  const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
   let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, hype = 0, shift = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
   function pose(p) {
     const pageH = pages[0].offsetHeight;
@@ -815,11 +834,11 @@ async function start() {
     ball.visible = p < .9 || (p > 1.3 && p < 1.64) || p > 3.45;
     const toRed = seg(p, .34, .5), drained = seg(p, .66, .9);
     lid.morphTargetInfluences[0] = p < 1 ? seg(p, .5, .61) : 0;
-    lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1; lack.specularIntensity = 1;
+    disco.value = 0; lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1; lack.specularIntensity = 1;
     if (p < 0) { // Punktumet i raggan.no løsner, vokser og blir til bollen
       const t = seg(p, -.95, -.38), n = clamp((enter - .47) / .53), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) * .12 * (1 - t);
-      place(mix(dot.x, 0, t), mix(dot.y, Y / U, t) + hop * (.6 - dot.y) + jump + Math.sin(t * Math.PI) * .06, mix(dot.r, R * K / U, t), .1 * (1 - t));
-      ball.position.y -= .5 * openA; ball.rotation.set(openA * .42, 0, (1 - t) * 5 + b * 4);
+      place(mix(dot.x, 0, t), mix(dot.y, Y / U, t) + hop * (.36 - dot.y) + jump + Math.sin(t * Math.PI) * .06, mix(dot.r, R * K / U, t), .1 * (1 - t) + .9 * b); // foran bokstavene mens den faller
+      ball.position.y -= .5 * openA; const roll = (1 - t) * 5 + b * 4; ball.rotation.set(openA * .42, 0, roll);
       lack.color.copy(yellow); wet.value = 0; lack.roughness = .32;
     } else if (p < 1) {
       ball.position.set(0, mix(mix(0, -.5, openA), HANG, seg(p, .36, .54)), 0);
@@ -915,17 +934,16 @@ async function start() {
       const size = narrow ? .125 : .16, rise = seg(dj, .46, .95), live = calm.matches ? 0 : 1, beat = live * Math.max(0, 1 - clock * BPS % 1 * 2.2);
       // Dansen er bare myke bølger i takt. bob gynger én gang per taktslag, side svaier over to. lag gjør at hode og hånd kommer litt etter kroppen
       const bob = lag => { const a = (clock * BPS - lag) * Math.PI * 2; return live * (Math.cos(a) + .24 * Math.cos(2 * a - .7)) }, side = lag => live * Math.sin((clock * BPS - lag) * Math.PI);
-      const y = mix(-.7, (Y + .5 * K) / U, rise);
-      if (dj > .44) {
-        place(X / U, y, size, -29);
-        lack.color.copy(yellow).lerp(ember, seg(dj, .2, .7)); lack.emissive.copy(ember).multiplyScalar(seg(dj, .3, .8) * .85); lack.envMapIntensity = lack.clearcoat = 1 - .85 * seg(dj, .4, .8);
-      }
-      sky.material.uniforms.day.value = seg(away, .3, .95) * .14; sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + (bob(0) + 1) * .05), cam.aspect * 1.05, X / U);
+      // Discokula henger bak Jeppe. Ruller du videre, flyr den bort over plassen til prikken i raggan.no, blir glatt og gul, og slippes ned
+      const u = seg(away, .392, 1), x = mix(dot.x, X / U, u), y = mix(.36, mix(.8, (Y + .5 * K) / U, intro < 1 ? rise : 1), u), snurr = clock * .22;
+      if (away > .392) { place(x, y, mix(dot.r, size, u), mix(1, -29, clamp((u - .4) / .6))); ball.rotation.set(0, ((snurr + Math.PI) % (2 * Math.PI) - Math.PI) * u, mix(9, 2 * Math.PI + .16, u)) }
+      disco.value = seg(away, .45, .8); lack.clearcoat = 1 - disco.value; lack.envMapIntensity = 1 + .25 * disco.value; sky.material.uniforms.spin.value = mount.material.uniforms.spin.value = snurr;
+      sky.material.uniforms.day.value = seg(away, .3, .95) * .14; sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * seg(away, .25, .45) * (1 + (bob(0) + 1) * .05), cam.aspect * 1.05, x);
       mount.position.y = mix(-9, lift0, seg(dj, .3, .92));
       const up = seg(dj, .45, .78), open = seg(dj, .66, .97), on = seg(dj, .78, 1) * 1.2;
       rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .765 : .855); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
       [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.735 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
-      jogs.forEach((g, i) => g.rotation.z = -(clock * 3.4 + dj * 7) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * BPS / 8 + dj + i * .5);
+      jogs.forEach((g, i) => g.rotation.z = -(clock * .8 + dj * 2) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * BPS / 8 + dj + i * .5);
       glow.forEach(g => g.m.color.copy(g.c).multiplyScalar(mix(.12, 1, seg(on, g.at, g.at + .2))));
       for (let c = 0; c < 6; c++) { const v = on > .5 ? 3 + (c < 2 || c > 3 ? 7 : 4.6) * beat + 3.2 * Math.abs(Math.sin(clock * (5 + Math.min(c, 4) * 1.7) + c)) + hype * 4 : 0; for (let k = 0; k < SEG; k++) leds.setColorAt(c * SEG + k, LED[k >= v ? 3 : k > 11 ? 2 : k > 8 ? 1 : 0]) }
       leds.instanceColor.needsUpdate = true;
