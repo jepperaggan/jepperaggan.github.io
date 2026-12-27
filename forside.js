@@ -119,10 +119,17 @@ const setPager = () => root.classList.toggle('pager', pager());
 calm.addEventListener('change', setPager); setPager();
 
 /* ---------- Spilledatoer ---------- */
-let party = 0; // 1 mens du peker på en dato: da koker det på miksepulten
+let party = 0, alle = 0; // party: 1 mens du peker på en dato, da koker det på miksepulten. alle: 1 når hele listen er åpen
 {
   const box = document.getElementById('gigs'), today = new Date().toLocaleDateString('sv');
-  const rows = [...box.children].filter(li => !(li.hidden = li.dataset.dato < today)); box.style.setProperty('--n', Math.max(1, rows.length));
+  const mer = document.getElementById('mer'), igjen = [...box.children].filter(li => li.dataset.dato >= today);
+  const helg = igjen.filter(li => new Date(li.dataset.dato) - new Date(igjen[0].dataset.dato) <= 2 * 864e5); // neste spilling og resten av den helgen
+  let rows;
+  const vis = () => {
+    rows = alle ? igjen : helg; [...box.children].forEach(li => { li.hidden = !rows.includes(li); li.style.animationDelay = rows.indexOf(li) * 18 + 'ms' });
+    box.style.setProperty('--n', Math.max(1, rows.length)); box.classList.toggle('alle', !!alle); mer.textContent = alle ? 'Se mindre' : 'Se mer'; mer.setAttribute('aria-expanded', !!alle);
+  };
+  mer.hidden = helg.length === igjen.length; mer.onclick = () => { alle = 1 - alle; pick(); vis() };
   // Linjene vokser etter hvor nær musa er, som i Dock på Mac. Målt mot hvileplassene, så de ikke flytter seg unna musa
   const pick = y => {
     const r = box.getBoundingClientRect(), h = r.height / rows.length, at = y === undefined ? -9 : (y - r.top) / h;
@@ -135,13 +142,14 @@ let party = 0; // 1 mens du peker på en dato: da koker det på miksepulten
   box.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') pick() });
   box.addEventListener('click', e => { const li = e.target.closest('li'); if (li) e.pointerType === 'touch' && li.firstChild.classList.contains('on') ? pick() : mid(li) }); // nytt trykk på samme dato slår av igjen
   box.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) mid(e.target.closest('li')) });
+  vis();
   box.addEventListener('focusout', () => pick());
 }
 
 /* ---------- Booking ---------- */
 const BOOK_TIL = 'https://formsubmit.co/ajax/67bc66b43ccd8cc82ee22c733c2d31ca'; // FormSubmit sender skjemaet videre som e-post. Koden står for adressen
 {
-  const box = document.getElementById('booking'), form = box.querySelector('form'), info = form.querySelector('p'), send = form.querySelector('[type=submit]');
+  const FEIL = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.', box = document.getElementById('booking'), form = box.querySelector('form'), info = form.querySelector('p'), send = form.querySelector('[type=submit]');
   document.getElementById('book').onclick = () => { if (box.classList.contains('sendt')) { box.classList.remove('sendt'); form.reset() } info.textContent = ''; box.showModal() };
   form.querySelector('[type=button]').onclick = () => box.close();
   form.onsubmit = async e => {
@@ -150,9 +158,10 @@ const BOOK_TIL = 'https://formsubmit.co/ajax/67bc66b43ccd8cc82ee22c733c2d31ca'; 
     try {
       // Skjemadata, ikke JSON: da slipper vi en treg forhåndssjekk. FormSubmit leverer ofte uten å svare, så etter 12 s sier vi det som det er
       const svar = fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, keepalive: true }).then(async res => { if (!res.ok || String((await res.json()).success) !== 'true') throw 0; return true });
-      const sikker = await Promise.race([svar, new Promise(r => setTimeout(r, 12000, false))]); svar.catch(() => {});
+      const sikker = await Promise.race([svar, new Promise(r => setTimeout(r, 12000, false))]);
       box.classList.add('sendt'); info.textContent = sikker ? 'Takk! Forespørselen er sendt, og du hører fra meg.' : 'Takk! Forespørselen er sendt, men jeg har ikke fått bekreftet at den kom fram. Hører du ikke fra meg, skriv på Instagram: jeppehr.';
-    } catch { info.textContent = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.' }
+      if (!sikker) svar.then(() => { if (box.classList.contains('sendt')) info.textContent = 'Takk! Forespørselen er sendt, og du hører fra meg.' }, () => { box.classList.remove('sendt'); info.textContent = FEIL; box.scrollTop = 1e4 });
+    } catch { info.textContent = FEIL }
     send.disabled = false;
   };
   for (const t of ['touchstart', 'touchmove', 'wheel', 'keydown']) box.addEventListener(t, e => e.stopPropagation(), { passive: true }); // sidene bak skal stå stille
@@ -444,55 +453,143 @@ async function start() {
     scene.add(m); return m;
   })();
 
-  const rig = new T.Group(), jogs = [], waves = []; world.add(rig);
-  const shell = new T.MeshPhysicalMaterial({ color: '#F4F2F0', roughness: .34, clearcoat: .7, clearcoatRoughness: .15 }), ink = new T.MeshPhysicalMaterial({ color: '#17151C', roughness: .38, clearcoat: .5 }), steel = new T.MeshStandardMaterial({ color: '#C9C9D2', metalness: 1, roughness: .24 });
+  // To CDJ-3000 og en DJM-A9, med knappene der de sitter på ekte. Alt er målt i px fra Pioneers produktbilde (1 px = .55 mm) og skalert ned med S
+  const rig = new T.Group(), jogs = [], waves = [], S = .00251; world.add(rig);
+  const ink = new T.MeshPhysicalMaterial({ color: '#17151C', roughness: .38, clearcoat: .5 }), steel = new T.MeshStandardMaterial({ color: '#C9C9D2', metalness: 1, roughness: .24 });
+  const body = new T.MeshPhysicalMaterial({ color: '#1D1C21', roughness: .36, clearcoat: .6, clearcoatRoughness: .3 }), rim = new T.MeshStandardMaterial({ color: '#8E8E98', metalness: 1, roughness: .32 });
   const lamp = c => new T.MeshBasicMaterial({ color: c, toneMapped: false }), glow = [];
   const put = (o, x, y, z, to) => { o.position.set(x, y, z); to.add(o); return o };
-  const puck = (rad, d, m, seg = 40) => { const c = new T.Mesh(new T.CylinderGeometry(rad, rad * 1.04, d, seg), m); c.rotation.x = Math.PI / 2; return c };
+  const puck = (rad, d, m, seg = 40, top = rad) => new T.Mesh(new T.CylinderGeometry(top, rad, d, seg).rotateX(Math.PI / 2), m);
   const lightUp = (o, at) => { o.material = o.material.clone(); glow.push({ m: o.material, c: o.material.color.clone(), at }); return o };
-  const HOT = ['#FF3D7F', '#FF9F1C', '#FFE14D', '#3DDC84', '#2EC4F1', '#5B7BFF', '#FF6BCB', '#FFFFFF'];
+  const many = (geo, m, list, to) => { // list: [x, y, z, vridning, farge]
+    const I = new T.InstancedMesh(geo, m, list.length), M = new T.Matrix4(), c = new T.Color();
+    list.forEach(([x, y, z, a = 0, col], i) => { I.setMatrixAt(i, M.makeRotationZ(a).setPosition(x, y, z)); if (col) I.setColorAt(i, c.set(col)) }); to.add(I); return I;
+  };
+  // Trykket på toppen: tegnes i samme mål som delene, med y oppover
+  const print = (w, h, k, f) => paint(w * k, h * k, c => {
+    c.scale(k, k); c.translate(w / 2, h / 2); c.textAlign = 'center'; c.textBaseline = 'middle';
+    f({ c, text: (t, x, y, s = 7, col = '#D6D5DB', b = 600) => { c.fillStyle = col; c.font = `${b} ${s}px Helvetica, Arial, sans-serif`; c.fillText(t, x, -y) },
+      box: (x, y, w, h, fill, line, r = 3) => { c.beginPath(); c.roundRect(x - w / 2, -y - h / 2, w, h, r); if (fill) { c.fillStyle = fill; c.fill() } if (line) { c.strokeStyle = line; c.lineWidth = 1.2; c.stroke() } },
+      line: (x, y, X, Y, col = '#C9C8CF', t = 1.4) => { c.strokeStyle = col; c.lineWidth = t; c.beginPath(); c.moveTo(x, -y); c.lineTo(X, -Y); c.stroke() },
+      ticks: (x, y, r, n = 11) => { c.fillStyle = '#C9C8CF'; for (let i = 0; i < n; i++) { const a = -2.4 + 4.8 * i / (n - 1); c.beginPath(); c.arc(x + Math.sin(a) * r, -y - Math.cos(a) * r, 1, 0, 7); c.fill() } },
+      logo: (x, y, s, col = '#E9E8EC') => { c.fillStyle = col; c.font = `italic 800 expanded ${s}px Anybody, sans-serif`; c.fillText('Pioneer DJ', x, -y) } });
+  });
+  const plate = (w, h, r, map, rough = .5) => new T.Mesh(face(w, h, r), new T.MeshPhysicalMaterial({ map, roughness: rough, clearcoat: .35, clearcoatRoughness: .35 }));
+  const shine = (w, h, map) => new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, toneMapped: false, transparent: true }));
+  const backside = (w, h, map) => { const m = shine(w, h, map); m.rotation.set(-Math.PI / 2, 0, Math.PI); return m }; // baksiden er den publikum ser
+  const knobGeo = r => { const g = new T.CylinderGeometry(r * .72, r, 24, 24); g.rotateX(Math.PI / 2); return g };
+  const CUES = ['#FF4B4B', '#36D6F0', '#C6F03A', '#B07CFF', '#4BE36A', '#FFA62B', '#2F9BFF', '#FFF04A'];
+
   function player(side) {
-    const g = new T.Group(), D = .34, top = D / 2; g.add(new T.Mesh(slab(1.5, 2.1, .1, D, .035), shell));
-    // Skjermen er vippet opp mot deg, med bølgeformen til låta
-    const scr = put(new T.Group(), 0, .72, top + .09, g); scr.rotation.x = .3;
-    scr.add(new T.Mesh(slab(1.3, .56, .05, .1, .02), ink));
-    const map = paint(1024, 400, (c, w, h) => {
-      c.fillStyle = '#0B0A12'; c.fillRect(0, 0, w, h);
-      for (let x = 0; x < w; x += 8) { const b = x % 128 / 128, a = (1 - b) ** 2 * .8 + .12 + .16 * Math.abs(Math.sin(x * .37) * Math.sin(x * .11)); c.fillStyle = b < .16 ? '#FF3D7F' : b < .5 ? '#FF9F6B' : '#7C8CFF'; c.fillRect(x, h / 2 - a * h * .44, 5, a * h * .88) }
+    const out = new T.Group(), g = new T.Group(); out.add(g); g.scale.setScalar(S);
+    const top = 75; g.add(put(new T.Mesh(slab(598, 770, 16, 150, 7), body), 0, -26, 0, g));
+    put(plate(584, 756, 10, print(584, 756, 1.75, ({ c, text, box, line, ticks, logo }) => {
+      const Y = y => y + 26;
+      c.fillStyle = '#212026'; c.fillRect(-300, -400, 600, 800); c.globalAlpha = .05; c.fillStyle = '#fff'; for (let x = -292; x < 292; x += 2) if (hashN(x + 700) > .5) c.fillRect(x, -400, 1, 800); c.globalAlpha = 1;
+      text('USB STOP', -232, Y(330), 7); box(-255, Y(262), 64, 36, '#4B4B55', '#8A8A94'); box(-255, Y(246), 44, 3, '#2F9BFF'); text('SD', -248, Y(230), 8);
+      box(-272, Y(163), 26, 13, '#7A1420', '#FF4B4B'); text('SLIP', -272, Y(163), 7, '#FF8A8A'); box(-236, Y(163), 26, 13, '#2A2930', '#7A2A32'); text('QUANTIZE', -236, Y(163), 4.6, '#FF7A7A');
+      text('CALL / DELETE', -266, Y(124), 6); box(-266, Y(106), 40, 22, '#0F0E13', '#77767F'); line(-190, Y(125), 208, Y(125)); text('HOT CUE', 0, Y(125), 7); box(0, Y(125), 40, 9, '#212026'); text('HOT CUE', 0, Y(125), 7);
+      text('IN / CUE', -268, Y(84), 6.5); text('OUT', -221, Y(84), 6.5); text('RELOOP / EXIT', -166, Y(84), 6.5); line(-150, Y(61), -124, Y(61)); text('LOOP', -109, Y(61), 7); text('BEAT LOOP', -166, Y(12), 7); line(-206, Y(12), -190, Y(12));
+      box(-268, Y(-31), 27, 22, '#0F0E13', '#77767F'); text('◀', -268, Y(-31), 9); box(-221, Y(-31), 27, 22, '#0F0E13', '#77767F'); text('▶', -221, Y(-31), 9);
+      text('DIRECTION', -250, Y(-66), 7); box(-250, Y(-93), 68, 40, '#0F0E13', '#5A5963'); text('SLIP REV', -232, Y(-82), 6); text('FWD', -232, Y(-93), 6); text('REV', -232, Y(-104), 6, '#FF6B6B');
+      text('TRACK SEARCH', -250, Y(-138), 7); text('SEARCH', -250, Y(-187), 7); text('PLAY / PAUSE', -250, Y(-323), 7);
+      text('CUE / LOOP CALL', 100, Y(80), 6.5); text('DELETE', 157, Y(82), 6.5); text('MEMORY', 189, Y(82), 6.5); text('JOG ADJUST', 166, Y(30), 6.5); ticks(166, Y(6), 25);
+      text('VINYL SPEED ADJ.', 250, Y(134), 6.5); ticks(250, Y(104), 28); box(250, Y(61), 66, 26, '#0F0E13', '#77767F'); text('VINYL', 235, Y(67), 7, '#3FA4FF'); text('CDJ', 235, Y(55), 7, '#A6E83A'); text('JOG MODE', 268, Y(61), 5.4);
+      box(250, Y(-6), 68, 58, '#2A2930', '#5A5963'); box(232, Y(7), 27, 22, '#0F0E13', '#77767F'); text('SYNC', 232, Y(7), 7); box(268, Y(7), 27, 22, '#0F0E13', '#77767F'); text('MASTER', 268, Y(7), 5.8, '#FFA62B'); box(250, Y(-23), 38, 14, '#12304F', '#2F9BFF'); text('KEY SYNC', 250, Y(-23), 6, '#8CCBFF');
+      text('TEMPO', 250, Y(-64), 7); text('MASTER TEMPO', 250, Y(-108), 6.5); box(250, Y(-265), 42, 230, '#121116', '#4A4953'); for (let i = 0; i <= 20; i++) line(i % 5 ? 236 : 231, Y(-172 - i * 9), i % 5 ? 264 : 269, Y(-172 - i * 9), '#A9A8B0', 1); text('TEMPO RESET', 194, Y(-288), 5.6); text('REV', -148, Y(-319), 6.5); text('FWD', 148, Y(-319), 6.5);
+      logo(0, Y(-373), 21); text('MULTI PLAYER', 202, Y(-392), 6); text('CDJ-3000', 258, Y(-392), 11, '#FFFFFF', 700);
+    })), 0, -26, top + .6, g);
+
+    // Skjermdelen er hevet og vippet mot DJ-en
+    const head = put(new T.Group(), 0, 272, top + 30, g); head.rotation.x = .13; head.add(new T.Mesh(slab(420, 284, 12, 62, 6), body));
+    const song = side < 0 ? 'Boiler Arena' : 'Skarsnuten';
+    put(plate(410, 274, 8, print(410, 274, 2.4, ({ c, text, box }) => {
+      c.fillStyle = '#17161B'; c.fillRect(-210, -140, 420, 280); text('rekordbox', -160, 122, 9, '#B9B8C0');
+      ['SOURCE', 'BROWSE', 'TAG LIST', 'PLAYLIST', 'SEARCH', 'MENU'].forEach((t, i) => { box(-164 + i * 65.6, 101, 54, 14, '#0B0A0E', '#6B6A74'); text(t, -164 + i * 65.6, 101, 6.6, i % 5 ? '#46A8FF' : '#E9E8EC') });
+      box(0, -22, 376, 214, '#050507', '#2F2E36', 5);
+    }), .32), 0, 0, 31.6, head);
+    put(lightUp(shine(362, 200, print(362, 200, 2.8, ({ c, text, box, line }) => {
+      c.fillStyle = '#07070B'; c.fillRect(-181, -100, 362, 200); c.fillStyle = '#26262E'; c.fillRect(-181, -100, 362, 27);
+      box(-142, 87, 20, 20, side < 0 ? '#FF3D7F' : '#FFCB00', null, 2); c.textAlign = 'left'; text('DJ Jeppe – ' + song, -124, 92, 11, '#fff'); text('06:12   122.0   Cm', -124, 80, 9, '#fff'); c.textAlign = 'center';
+      [['BEAT', 'LOOP'], ['KEY', 'SHIFT'], ['BEAT', 'JUMP']].forEach(([a, b], i) => { box(90 + i * 35, 87, 32, 23, '#3A3A44', null, 2); text(a, 90 + i * 35, 91, 7, '#fff'); text(b, 90 + i * 35, 82, 7, '#fff') });
+      line(-104, 57, 104, 57, '#FFA62B', 1.6); line(-104, 49, 104, 49, '#2F7BFF', 1.6);
+      box(-163, -47, 24, 22, null, '#8A8A94', 1); text(side < 0 ? '1' : '2', -163, -48, 16, '#fff'); text('02:35', -20, -47, 23, '#fff', 400); text('.350', 27, -51, 13, '#fff', 400); text('+0.55%', 84, -50, 13, '#fff', 400); box(148, -47, 54, 26, null, '#FFA62B', 1); text('122.0', 148, -48, 18, '#FFA62B', 400); box(-163, -83, 24, 16, null, '#FF4B4B', 1); text('SYNC', -163, -83, 7, '#FF6B6B');
+      for (let x = -140; x < 132; x += 2) { const v = .3 + .7 * Math.abs(Math.sin(x * .031 + side) * Math.sin(x * .013 + 1)), n = .75 + hashN(x + 400) * .25; for (const [k, col] of [[1, '#2458E8'], [.6, '#D98A2B'], [.34, '#FFF6E8']]) { c.fillStyle = col; c.fillRect(x, 94 - 22 * v * n * k, 1.6, 22 * v * n * k) } }
+      CUES.forEach((q, i) => box(-134 + i * 34, -69, 6, 6, q, null, 1)); c.fillStyle = '#FF3D3D'; c.fillRect(-52, 68, 1.6, 28);
+    })), .1), 0, -22, 32.2, head);
+    const map = paint(2048, 256, (c, w, h) => { // 8 taktslag bølgeform i tre farger: bass blå, mellomtone oransje, topp hvit
+      c.fillStyle = '#07070B'; c.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 3) { const b = x % 256 / 256, r = hashN(x), kick = (1 - b) ** 2.4, hat = Math.max(0, 1 - Math.abs(b - .5) * 9), clap = Math.floor(x / 256) % 2 ? (1 - b) ** 7 : 0;
+        for (const [a, col] of [[.2 + .78 * kick, '#2458E8'], [.12 + .42 * kick * r + .5 * clap, '#E0902C'], [.05 + .26 * hat * r + .4 * clap * r + .3 * kick ** 4, '#FFF6E8']]) { const v = Math.min(1, a * (.86 + r * .14)) * h * .94; c.fillStyle = col; c.fillRect(x, (h - v) / 2, 3, v) } }
+      c.fillStyle = '#fff'; for (let i = 0; i < 8; i++) { c.fillRect(i * 256, 0, 3, i % 4 ? 14 : 26); c.fillRect(i * 256, h - (i % 4 ? 14 : 26), 3, 26) }
     });
-    map.wrapS = T.RepeatWrapping; map.repeat.x = .6; map.offset.x = side * .2; waves.push(map);
-    put(lightUp(new T.Mesh(new T.PlaneGeometry(1.2, .46), new T.MeshBasicMaterial({ map, toneMapped: false })), .1), 0, 0, .052, scr);
-    put(new T.Mesh(new T.PlaneGeometry(.012, .46), lamp('#FFFFFF')), 0, 0, .056, scr);
-    HOT.forEach((c, i) => put(lightUp(new T.Mesh(slab(.125, .075, .015, .04, .008), lamp(c)), .2 + i * .06), -.56 + i * .16, .345, top + .015, g));
-    // Jogghjulet
-    put(puck(.6, .06, ink, 64), 0, -.32, top + .02, g);
-    const jog = put(new T.Group(), 0, -.32, top + .07, g); jogs.push(jog);
-    jog.add(puck(.555, .1, steel, 64)); put(puck(.45, .02, ink, 64), 0, 0, .055, jog);
-    const dimple = new T.InstancedMesh(new T.SphereGeometry(.026, 10, 8), ink, 28), M = new T.Matrix4();
-    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; dimple.setMatrixAt(i, M.makeTranslation(Math.cos(a) * .505, Math.sin(a) * .505, .048)) } jog.add(dimple);
-    const label = paint(512, 512, (c, w) => { const o = w / 2; c.fillStyle = side < 0 ? '#FF3D7F' : '#FFCB00'; c.beginPath(); c.arc(o, o, o, 0, 7); c.fill(); c.fillStyle = '#17151C'; c.beginPath(); c.arc(o, o, 26, 0, 7); c.fill(); c.fillRect(o - 8, 6, 16, 92); c.font = '900 extra-expanded 88px Anybody, sans-serif'; c.textAlign = 'center'; c.fillText('JEPPE', o, o + 130, 400) });
-    put(lightUp(new T.Mesh(new T.CircleGeometry(.24, 48), new T.MeshBasicMaterial({ map: label, toneMapped: false })), .3), 0, 0, .068, jog);
-    const ring = lightUp(new T.Mesh(new T.TorusGeometry(.345, .012, 8, 64), lamp(side < 0 ? '#FF3D7F' : '#FFCB00')), .35); put(ring, 0, 0, .066, jog);
-    // Cue, play og tempo
-    [['#FF9F1C', -.7], ['#3DDC84', -.92]].forEach(([c, y], i) => { put(puck(.085, .05, ink), -.6, y, top + .02, g); put(lightUp(new T.Mesh(new T.TorusGeometry(.082, .014, 8, 40), lamp(c)), .5 + i * .1), -.6, y, top + .045, g) });
-    put(new T.Mesh(slab(.035, .8, .015, .02, .004), ink), .655, -.5, top + .005, g); put(new T.Mesh(slab(.13, .09, .02, .09, .02), ink), .655, -.42 + side * .07, top + .04, g);
-    return g;
+    map.wrapS = T.RepeatWrapping; waves.push(map); put(lightUp(shine(362, 72, map), .15), 0, -12, 32.8, head);
+    put(new T.Mesh(new T.PlaneGeometry(2.4, 80), lamp('#FFFFFF')), -81, -12, 33.4, head);
+    put(backside(400, 50, print(400, 50, 2, ({ logo }) => logo(0, 0, 34))), 0, 142.6, -2, head);
+
+    // Jogghjulet: blank kant, fordypninger rundt, sort plate og skjerm i midten
+    put(puck(206, 18, body, 72), 0, -151, top + 6, g); put(puck(201, 26, rim, 96, 197), 0, -151, top + 14, g);
+    const jog = put(new T.Group(), 0, -151, top + 28, g); jogs.push(jog); jog.add(puck(191, 8, ink, 96, 186));
+    const dip = new T.SphereGeometry(13.5, 16, 8); dip.scale(1, 1, .28); many(dip, new T.MeshPhysicalMaterial({ color: '#3A3942', roughness: .3, clearcoat: .8 }), Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return [Math.cos(a) * 171, Math.sin(a) * 171, 4] }), jog);
+    put(new T.Mesh(new T.TorusGeometry(153, 2.6, 8, 96), rim), 0, 0, 5, jog);
+    put(new T.Mesh(new T.CircleGeometry(152, 72), new T.MeshPhysicalMaterial({ roughness: .28, clearcoat: 1, clearcoatRoughness: .12, map: paint(512, 512, (c, w) => { c.fillStyle = '#0D0C11'; c.fillRect(0, 0, w, w); for (let r = 110; r < 254; r += 5) { c.strokeStyle = r % 2 ? '#1B1A21' : '#141319'; c.lineWidth = 1.5; c.beginPath(); c.arc(w / 2, w / 2, r, 0, 7); c.stroke() } }) })), 0, 0, 5, jog);
+    const tint = side < 0 ? '#FF3D7F' : '#FFCB00';
+    put(lightUp(new T.Mesh(new T.CircleGeometry(62, 56), new T.MeshBasicMaterial({ toneMapped: false, map: paint(512, 512, (c, w) => {
+      const o = w / 2, ring = (r, col) => { c.fillStyle = col; c.beginPath(); c.arc(o, o, r, 0, 7); c.fill() };
+      c.fillStyle = '#0D0C11'; c.fillRect(0, 0, w, w); c.fillStyle = '#2F8FE8'; c.fillRect(0, o - 100, w, 200); ring(212, '#0D0C11'); ring(196, '#F4F3F6'); c.fillStyle = '#0D0C11'; c.fillRect(o - 16, o - 198, 32, 50); ring(150, tint);
+      c.fillStyle = '#17151C'; c.font = '900 extra-expanded 66px Anybody, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('JEPPE', o, o + 4, 262);
+    }) })), .3), 0, 0, 6, jog);
+    put(lightUp(new T.Mesh(new T.TorusGeometry(203, 2.4, 8, 96), lamp(tint)), .35), 0, -151, top + 17, g);
+
+    // Knappene
+    const Z = top + 5;
+    [['#FFA62B', -279, .5], ['#4BE36A', -363, .6]].forEach(([c, y, at]) => { put(puck(33, 10, ink), -250, y, Z, g); put(puck(26, 12, steel, 40, 25), -250, y, Z + 3, g); put(lightUp(new T.Mesh(new T.TorusGeometry(29.5, 3.2, 8, 48), lamp(c)), at), -250, y, Z + 6, g) });
+    many(slab(40, 25, 4, 10, 2), ink, CUES.map((_, i) => [-190 + i * 54.3, 106, Z]), g); lightUp(many(slab(33, 18, 3, 4, 1), lamp('#FFFFFF'), CUES.map((c, i) => [-190 + i * 54.3, 106, Z + 5, 0, c]), g), .25);
+    many(new T.CylinderGeometry(19, 20, 10, 32).rotateX(Math.PI / 2), ink, [[-268, 61, Z], [-221, 61, Z], [-166, 61, Z], [-268, 12, Z], [-221, 12, Z]], g);
+    lightUp(many(new T.CylinderGeometry(14, 15, 4, 32).rotateX(Math.PI / 2), lamp('#FFFFFF'), [[-268, 61, Z + 5, 0, '#FFA62B'], [-221, 61, Z + 5, 0, '#FFA62B']], g), .4);
+    many(new T.CylinderGeometry(12.5, 14, 11, 28).rotateX(Math.PI / 2), steel, [[-268, -160, Z], [-232, -160, Z], [-268, -209, Z], [-232, -209, Z], [-232, 305, Z], [84, 61, Z], [117, 61, Z], [157, 61, Z], [189, 61, Z], [250, -83, Z], [250, -126, Z], [194, -265, Z]], g);
+    many(knobGeo(16), ink, [[250, 104, top + 12], [166, 6, top + 12]], g); many(new T.BoxGeometry(2.6, 13, 2), lamp('#FFFFFF'), [[250, 109, top + 25], [166, 11, top + 25]], g);
+    put(puck(44, 20, ink, 48, 41), 237, 255, top + 10, g); put(puck(23, 26, steel, 40, 20), 237, 255, top + 16, g); put(lightUp(new T.Mesh(new T.TorusGeometry(24, 2, 8, 40), lamp('#FFFFFF')), .45), 237, 255, top + 21, g);
+    put(lightUp(new T.Mesh(slab(38, 34, 4, 6, 1.5), lamp('#2F8FE8')), .3), -268, 331, top + 2, g); put(new T.Mesh(slab(28, 24, 3, 8, 1.5), ink), -268, 331, top + 3, g);
+    put(new T.Mesh(slab(6, 200, 2, 4, 1), ink), 250, -262, top + 2, g); put(new T.Mesh(slab(38, 30, 4, 22, 3), body), 250, -264 + side * 22, top + 14, g); put(new T.Mesh(new T.BoxGeometry(36, 2.6, 2), lamp('#FFFFFF')), 250, -264 + side * 22, top + 25.4, g);
+    return out;
   }
   const left = player(-1), right = player(1), mixer = new T.Group(); rig.add(left, right, mixer); mixer.rotation.z = Math.PI;
-  const leds = new T.InstancedMesh(new T.BoxGeometry(.07, .034, .02), new T.MeshBasicMaterial({ toneMapped: false }), 40), LED = [new T.Color('#3DDC84'), new T.Color('#FFCB00'), new T.Color('#FF3D3D'), new T.Color('#2A2830')];
+  const SEG = 14, leds = new T.InstancedMesh(new T.BoxGeometry(9, 11, 3), new T.MeshBasicMaterial({ toneMapped: false }), 6 * SEG), LED = [new T.Color('#3DDC84'), new T.Color('#FFCB00'), new T.Color('#FF3D3D'), new T.Color('#2A2830')];
   {
-    const M = new T.Matrix4(), caps = new T.InstancedMesh(new T.CylinderGeometry(.052, .062, .1, 24).rotateX(Math.PI / 2), ink, 16), marks = new T.InstancedMesh(new T.BoxGeometry(.012, .05, .012), lamp('#FFFFFF'), 16);
-    mixer.add(new T.Mesh(slab(1.24, 2.1, .1, .4, .035), shell), leds, caps, marks);
-    for (let c = 0; c < 4; c++) {
-      const x = -.42 + c * .28;
-      for (let k = 0; k < 4; k++) { const n = c * 4 + k, a = (hashN(n) - .5) * 3.6, y = .88 - k * .19; caps.setMatrixAt(n, M.makeTranslation(x - .03, y, .245)); marks.setMatrixAt(n, M.makeRotationZ(a).setPosition(x - .03 - Math.sin(a) * .026, y + Math.cos(a) * .026, .297)) }
-      for (let k = 0; k < 10; k++) leds.setMatrixAt(c * 10 + k, M.makeTranslation(x + .085, .24 + k * .06 - .02, .205));
-      put(new T.Mesh(slab(.03, .62, .014, .02, .004), ink), x, -.32, .205, mixer); put(new T.Mesh(slab(.14, .1, .02, .1, .02), c % 3 ? shell : ink), x, -.44 + [.34, .2, .28, .02][c], .25, mixer);
-    }
-    put(new T.Mesh(slab(.62, .03, .014, .02, .004), ink), 0, -.86, .205, mixer); put(new T.Mesh(slab(.09, .16, .02, .1, .02), ink), -.08, -.86, .25, mixer);
+    const g = new T.Group(), CH = [-146, -68, 10, 88], top = 80, M = new T.Matrix4(); g.scale.setScalar(S); mixer.add(g); g.add(new T.Mesh(slab(740, 833, 10, 160, 6), body), leds);
+    const FX = ['SPACE', 'DUB ECHO', 'CRUSH', 'SWEEP', 'NOISE', 'FILTER'];
+    put(plate(728, 821, 6, print(728, 821, 1.75, ({ c, text, box, line, ticks, logo }) => {
+      c.fillStyle = '#1C1B20'; c.fillRect(-370, -420, 740, 840); logo(-20, 393, 21);
+      for (const x of [-280, 215]) line(x, 330, x, -350); for (const x of [-192, 128]) line(x, 385, x, -350); for (const x of [-107, -29, 49]) { line(x, 385, x, 60); line(x, 40, x, -330) } line(-280, 72, -192, 72); line(-280, -165, -192, -165); line(-192, 58, 128, 58); line(-192, -30, 128, -30);
+      CH.forEach((x, i) => { text(i + 1, x - 22, 322, 17, '#fff', 700); text('TRIM', x + 26, 318, 6); for (const [y, t] of [[234, 'HI'], [174, 'MID'], [106, 'LOW']]) { ticks(x, y, 22); text(t, x + 25, y + 20, 6) } ticks(x, 12, 26); text('COLOR', x, -22, 6);
+        for (let k = 0; k <= 10; k++) line(x - 25, -152 - k * 10.6, x + 25, -152 - k * 10.6, '#A9A8B0', k % 5 ? 1 : 2); text('A  THRU  B', x, -288, 6.5); box(x, -307, 30, 11, '#0B0A0E', '#77767F') });
+      text('CROSSFADER ASSIGN', -29, -326, 6.5); text('A', -112, -380, 12); text('B', 54, -380, 12); for (let k = 0; k < 11; k++) line(-79 + k * 10, -362, -79 + k * 10, -398, '#A9A8B0', 1);
+      text('USB', -285, 395, 7); box(-318, 372, 54, 22, '#0B0A0E', '#8A8A94'); box(-245, 372, 54, 22, '#0B0A0E', '#8A8A94'); text('MIC', -324, 325, 7); text('SOUND COLOR FX', -236, 60, 7); text('MIC FX', -324, 42, 7); text('HEADPHONES A', -236, -176, 7); text('MIC REVERB', -324, -163, 7); text('PARAMETER', -236, -92, 6);
+      text('MASTER', 170, 380, 7.5); text('BOOTH', 170, 30, 7); text('HEADPHONES B', 170, -118, 7); text('EQ CURVE', 170, -272, 6.5); text('CH FADER', 170, -312, 6.5); text('CROSSFADER', 170, -352, 6.5); for (const y of [-290, -330, -370]) box(170, y, 28, 12, '#0B0A0E', '#77767F');
+      text('MULTI I/O', 290, 385, 7.5); text('BEAT FX', 290, 244, 8); box(290, 194, 134, 90, '#050507', '#3A3942'); text('X-PAD', 290, 126, 7); box(290, 105, 134, 20, '#0B0A0E', '#77767F'); text('◀   BEAT   ▶', 290, 62, 9); ticks(290, -62, 27, 14); text('CH SELECT', 290, -151, 7); text('TIME', 290, -190, 6.5); text('LEVEL / DEPTH', 290, -258, 6.5); ticks(290, -288, 24); text('ON / OFF', 290, -338, 7); text('PROFESSIONAL MIXER', 252, -400, 6); text('DJM-A9', 326, -400, 12, '#fff', 700);
+      for (const y of [-368, -398]) { box(-236, y, 15, 15, '#050507', '#C99A3A', 8) }
+    })), 0, 0, top + .6, g);
+    put(lightUp(shine(124, 80, print(124, 80, 3, ({ c, text, box }) => { c.fillStyle = '#050507'; c.fillRect(-62, -40, 124, 80); text('122.0', 30, 28, 14, '#fff'); text('AUTO', -30, 28, 8, '#FF8A3D'); text('ECHO', 0, 11, 16, '#fff', 700); ['1/2', '1', '2'].forEach((t, i) => { box(-38 + i * 38, -7, 34, 13, i === 1 ? '#fff' : '#2A2930', null, 1); text(t, -38 + i * 38, -7, 10, i === 1 ? '#111' : '#fff') }); box(0, -26, 112, 12, '#7A2BFF', null, 1); text('X-PAD', 0, -26, 8, '#fff') })), .2), 290, 194, top + 1.4, g);
+    // Rattene: ett sett for små og ett for store, med hvit strek
+    const small = [], big = []; let n = 0; const turn = a => a === undefined ? (hashN(n++) - .5) * 2.6 : a, add = (l, x, y, a) => l.push([x, y, top + 12, turn(a)]);
+    CH.forEach((x, i) => { add(small, x, 351); add(small, x, 296, .2 * i); add(big, x, 234); add(big, x, 174); add(big, x, 106); add(big, x, 12, 0) });
+    [290, 240, 190, 140, -115, -235].forEach(y => add(small, -324, y)); [-118, -215, -290].forEach(y => add(small, -236, y)); [345, 5].forEach(y => add(big, 170, y)); [84, 46, -180, -230].forEach(y => add(small, 170, y)); add(small, 262, 340); add(small, 262, 295); add(big, 290, -62); add(big, 290, -217); add(big, 290, -288);
+    for (const [r, l] of [[13, small], [17, big]]) { many(knobGeo(r), ink, l, g); many(new T.BoxGeometry(2.8, r * .72, 2.4).translate(0, r * .34, 12.5), lamp('#FFFFFF'), l, g) }
+    // Lysende knapper
+    const O = '#FF9A2B', B = '#2F6BFF', Wt = '#E9E8F5', z = top + 4, pads = [...CH.flatMap(x => [[x - 10, -68, z, 0, O], [x + 23, -68, z, 0, O]]), [156, -68, z, 0, O], [190, -68, z, 0, O], ...FX.map((_, i) => [-255 + i % 2 * 38, 30 - Math.floor(i / 2) * 41, z, 0, Wt]), [-324, 20, z, 0, B], [-324, -20, z, 0, B], [-324, -62, z, 0, B], [-324, -185, z, 0, B], [-236, 262, z, 0, '#FF3D3D'], [-236, 215, z, 0, B], [-236, 170, z, 0, B], [-236, 125, z, 0, B], ...[-40, 0, 40].map(x => [290 + x, -21, z, 0, B]), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [238 + i % 4 * 35, i < 4 ? -128 : -170, z, 0, B])];
+    many(slab(29, 18, 3, 8, 1.5), ink, pads.map(p => p.slice(0, 3)), g); lightUp(many(slab(24, 13, 2, 4, 1), lamp('#FFFFFF'), pads.map(([x, y, h, a, c]) => [x, y, h + 4, a, c]), g), .4);
+    put(puck(15, 10, ink), 290, 25, top + 5, g); put(lightUp(new T.Mesh(new T.TorusGeometry(12, 3, 8, 32), lamp('#4BE36A')), .5), 290, 25, top + 10, g);
+    put(puck(29, 10, steel, 40), 290, -371, top + 4, g); put(lightUp(puck(23, 14, lamp('#4E8BFF'), 40, 21), .55), 290, -371, top + 6, g); put(lightUp(puck(12, 10, lamp('#2F6BFF'), 32), .5), -324, -365, top + 4, g);
+    // Fadere
+    const caps = [...CH.map((x, i) => [x, -205 + [38, -6, 30, -42][i], top + 14])];
+    many(slab(5, 118, 2, 4, 1), ink, CH.map(x => [x, -205, top + 2]), g); many(slab(42, 24, 4, 24, 3), body, caps, g); many(new T.BoxGeometry(40, 3, 2), lamp('#FFFFFF'), caps.map(([x, y, h]) => [x, y, h + 12.4]), g);
+    put(new T.Mesh(slab(112, 5, 2, 4, 1), ink), -29, -380, top + 2, g); put(new T.Mesh(slab(20, 42, 4, 24, 3), body), -38, -380, top + 14, g); put(new T.Mesh(new T.BoxGeometry(3, 40, 2), lamp('#FFFFFF')), -38, -380, top + 26.4, g);
+    [...CH.map(x => x - 36), 152, 188].forEach((x, i) => { for (let k = 0; k < SEG; k++) leds.setMatrixAt(i * SEG + k, M.makeTranslation(x, 104 + k * 15, top + 2)) });
+    put(backside(700, 120, print(700, 120, 1.5, ({ c, text }) => { for (let i = 0; i < 9; i++) for (const y of [18, -18]) { const x = -230 + i * 50; c.fillStyle = i < 8 ? '#C9C9D2' : '#C99A3A'; c.beginPath(); c.arc(x, -y, 9, 0, 7); c.fill(); c.fillStyle = i % 2 ? '#8E1B26' : '#0B0A0E'; c.beginPath(); c.arc(x, -y, 5.5, 0, 7); c.fill() } text('DJM-A9', 268, 0, 24, '#E9E8EC', 700) })), 0, 417, 0, g);
   }
   function hashN(n) { const v = Math.sin(n * 91.7 + 3.1) * 43758.5; return v - Math.floor(v) }
-  shade(rig); leds.castShadow = false;
+  shade(rig); rig.traverse(o => { if (o.isInstancedMesh) o.castShadow = false }); // skyggen av små knapper synes ikke, men koster
 
   /* DJ Jeppe: lyse krøller, hvit singlet, hodetelefoner, klokke, én finger i været */
   const me = new T.Group(), head = new T.Group(), Yup = new T.Vector3(0, 1, 0); world.add(me);
@@ -576,7 +673,7 @@ async function start() {
   put(new T.Mesh(new T.TorusGeometry(.034, .009, 8, 24).rotateX(1.25 + Math.PI / 2), new T.MeshStandardMaterial({ color: '#E9BE5A', metalness: 1, roughness: .2 })), .029, .157, .045, popArm.hand);
   const watch = new T.Mesh(new T.CylinderGeometry(.088, .096, .085, 32), ink); watch.position.y = .5; popArm.fore.add(watch); put(new T.Mesh(slab(.1, .1, .02, .03, .008), ink), 0, .5, .095, popArm.fore);
   popArm.hand.rotation.y = .35; shade(me);
-  const poleL = new T.Vector3(-1, -.35, -.2), poleR = new T.Vector3(.75, -1, .1);
+  const poleL = new T.Vector3(-1, -.35, -.2), poleR = new T.Vector3(.75, -1, .1), still = new T.Matrix4();
 
   /* ---------- Velkomst: raggan.no i tykke, blanke bokstaver. Formen spores fra skriften, så vi slipper en egen 3D-font ---------- */
   const letters = new T.Group(), hops = []; scene.add(letters);
@@ -670,7 +767,7 @@ async function start() {
     narrow = cam.aspect < .9;
     // På høye skjermer får gjenstanden plassen mellom tittelen og teksten, ellers midten av skjermen.
     spots = pages.map((s, i) => {
-      if (i === DJ) return narrow ? { x: .24 * viewW, y: -.1, k: Math.min(viewW / 4.1, 1.08) } : { x: (H < 560 ? .16 : .1) * viewW, y: -.02, k: clamp(viewW / 9.3, .5, 1.08) }; // til høyre for datoene
+      if (i === DJ) return narrow ? { x: 0, side: .24 * viewW, y: -.1, k: Math.min(viewW / 4.1, 1.08) } : { x: (H < 560 ? .16 : .1) * viewW, y: -.02, k: clamp(viewW / 9.3, .5, 1.08) }; // til høyre for datoene
       const h = s.querySelector('h1,h2'), u = 24 * tan / H;
       if (!narrow) return { y: -.02, k: clamp(viewW / 4.35, .5, 1.08) };
       const a = h.offsetTop + h.offsetHeight, b = s.querySelector('.foot').offsetTop;
@@ -695,11 +792,12 @@ async function start() {
 
   /* ---------- Scenen som funksjon av p ---------- */
   const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
-  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, hype = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
+  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, hype = 0, shift = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
   function pose(p) {
     const pageH = pages[0].offsetHeight;
     titles.forEach((m, i) => { const d = p + 2 - i; m.position.y = (m.userData.y + d * pageH) * px; const on = Math.abs(d) < 1; m.visible = on && i !== HI;
       sheets[i].position.y = d * pageH * px; sheets[i].visible = on && i !== DJ });
+    if (narrow) spots[DJ].x = spots[DJ].side * shift;
     const n = clamp(Math.floor(p + 2), 0, LAST - 1), f = seg(p + 2 - n, .2, .8), K = mix(spots[n].k, spots[n + 1].k, f), Y = mix(spots[n].y, spots[n + 1].y, f) + (narrow ? .1 : 0), X = mix(spots[n].x || 0, spots[n + 1].x || 0, f);
     const TAN = Math.tan(Math.PI / 12), U = 24 * TAN;
     // away: 1 på DJ-siden, 0 på velkomsten. dj er hvor langt DJ-scenen er kommet, enter hvor langt bokstavene er kommet.
@@ -777,7 +875,7 @@ async function start() {
       const land = seg(p, 3.62, 3.96); specs.position.set(0, mix(4.6, .14, land), 1.24); specs.rotation.set((1 - land) * -.7, (1 - land) * .6, 0);
       arms.forEach(h => h.rotation.y = -h.userData.d * (1 - seg(p, 3.62, 3.86)) * 1.45);
     }
-    if (dj > .5) { arms.forEach(h => h.rotation.y = 0); const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .42, (1 - on) * 1.2, 0) } // solbrillene lander på Jeppe og skyves opp i håret
+    if (dj > .5) { arms.forEach(h => h.rotation.y = 0); const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .1, (1 - on) * 1.2, 0) } // solbrillene lander på Jeppe og skyves opp i håret
 
     // Velkomst: bokstavene detter på plass, tingene fra appene svever rundt, og alt skytes ut når du ruller
     letters.visible = p < -.36 && away < .74; wine.material.uniforms.back.value.set(bgs[VIN]).multiplyScalar(letters.visible ? .5 : 1); glass.children[0].material = letters.visible ? thinGlass : realGlass;
@@ -810,26 +908,29 @@ async function start() {
     sky.visible = mount.visible = dj > 0; rig.visible = dj > .42;
     wall.material.opacity = .2 * seg(p, -.96, -.6) ; sun.color.set('#FFFFFF').lerp(dusk, seg(dj, .3, .8));
     if (dj > 0) {
-      const size = narrow ? .125 : .16, rise = seg(dj, .46, .95), beat = calm.matches ? 0 : Math.max(0, 1 - clock * BPS % 1 * 2.2);
+      const size = narrow ? .125 : .16, rise = seg(dj, .46, .95), live = calm.matches ? 0 : 1, beat = live * Math.max(0, 1 - clock * BPS % 1 * 2.2);
+      // Dansen er bare myke bølger i takt. bob gynger én gang per taktslag, side svaier over to. lag gjør at hode og hånd kommer litt etter kroppen
+      const bob = lag => { const a = (clock * BPS - lag) * Math.PI * 2; return live * (Math.cos(a) + .24 * Math.cos(2 * a - .7)) }, side = lag => live * Math.sin((clock * BPS - lag) * Math.PI);
       const y = mix(-.7, (Y + .5 * K) / U, rise);
       if (dj > .44) {
         place(X / U, y, size, -29);
         lack.color.copy(yellow).lerp(ember, seg(dj, .2, .7)); lack.emissive.copy(ember).multiplyScalar(seg(dj, .3, .8) * .85); lack.envMapIntensity = lack.clearcoat = 1 - .85 * seg(dj, .4, .8);
       }
-      sky.material.uniforms.day.value = seg(away, .3, .95) * .14; sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + beat * .12), cam.aspect * 1.05, X / U);
+      sky.material.uniforms.day.value = seg(away, .3, .95) * .14; sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + (bob(0) + 1) * .05), cam.aspect * 1.05, X / U);
       mount.position.y = mix(-9, lift0, seg(dj, .3, .92));
       const up = seg(dj, .45, .78), open = seg(dj, .66, .97), on = seg(dj, .78, 1) * 1.2;
-      rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .86 : .92); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
-      [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.46 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
-      jogs.forEach((g, i) => g.rotation.z = -(clock * 3.4 + dj * 7) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * .24 + dj + i * .37);
+      rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .765 : .855); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
+      [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.735 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
+      jogs.forEach((g, i) => g.rotation.z = -(clock * 3.4 + dj * 7) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * BPS / 8 + dj + i * .5);
       glow.forEach(g => g.m.color.copy(g.c).multiplyScalar(mix(.12, 1, seg(on, g.at, g.at + .2))));
-      for (let c = 0; c < 4; c++) { const v = on > .5 ? 2 + (c < 2 ? 5 : 3.4) * beat + 2.4 * Math.abs(Math.sin(clock * (5 + c * 1.7) + c)) + hype * 3 : 0; for (let k = 0; k < 10; k++) leds.setColorAt(c * 10 + k, LED[k >= v ? 3 : k > 7 ? 2 : k > 5 ? 1 : 0]) }
+      for (let c = 0; c < 6; c++) { const v = on > .5 ? 3 + (c < 2 || c > 3 ? 7 : 4.6) * beat + 3.2 * Math.abs(Math.sin(clock * (5 + Math.min(c, 4) * 1.7) + c)) + hype * 4 : 0; for (let k = 0; k < SEG; k++) leds.setColorAt(c * SEG + k, LED[k >= v ? 3 : k > 11 ? 2 : k > 8 ? 1 : 0]) }
       leds.instanceColor.needsUpdate = true;
-      const come = seg(dj, .6, .9), lift = seg(dj, .76, .99), sway2 = calm.matches ? 0 : Math.sin(clock * BPS * Math.PI);
-      me.visible = come > 0; me.position.set(sway2 * .02, mix(-1.55, .3, come) - beat * .035, -.78); me.scale.setScalar(mix(.6, 1.04, come)); me.rotation.set(.04, sway2 * .05, sway2 * -.012);
-      head.rotation.set(.1 + beat * .09 + my * .15, -.16 + sway2 * .06 + mx * .4, .05 + sway2 * .03);
-      mixArm.H.set(-.3 + sway2 * .03, -.93 + beat * .02, .86); reach(mixArm, poleL);
-      popArm.H.set(mix(.45, 1.06, lift), mix(-.8, .1, lift) + beat * (.07 + hype * .16) * lift, mix(.5, .3, lift)); reach(popArm, poleR);
+      const come = seg(dj, .6, .9), lift = seg(dj, .76, .99), k = mix(.6, 1.04, come), y0 = mix(-1.55, .3, come), wild = 1 + hype * .6;
+      me.visible = come > 0; me.position.set(side(0) * .055 * wild, y0 - .025 - bob(0) * .034 * wild, -.78); me.scale.set(k * (1 + bob(0) * .008), k * (1 - bob(0) * .014), k); me.rotation.set(.04 + bob(.05) * .012, side(.1) * .09, side(.08) * -.035 * wild);
+      head.rotation.set(.1 + bob(.12) * .07 * wild + my * .15, -.16 + side(.25) * .09 + mx * .4, .05 + side(.3) * .06);
+      // Venstre hånd blir liggende på mikseren mens kroppen danser
+      me.updateMatrix(); mixArm.H.set(-.3 * k + side(.4) * .012, -.93 * k + y0, .86 * k - .78).applyMatrix4(still.copy(me.matrix).invert()); reach(mixArm, poleL);
+      popArm.H.set(mix(.45, 1.06, lift) + side(.2) * .05 * lift, mix(-.8, .12, lift) - bob(.18) * (.055 + hype * .06) * lift, mix(.5, .3, lift)); reach(popArm, poleR); popArm.hand.rotation.set(bob(.3) * .13, .35, side(.35) * -.1);
     } else me.visible = false;
     const sway = seg(p, -.6, 0) ; world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
   }
@@ -844,7 +945,8 @@ async function start() {
     mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5)); slosh = (tmx - mx) * .35;
     // Klarer ikke telefonen 50 bilder i sekundet, tegner vi litt grovere i stedet for å hakke
     if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
-    hype = mix(hype, party, 1 - Math.exp(-dt * 8));
+    hype = mix(hype, party, 1 - Math.exp(-dt * 4));
+    if (shift !== alle) { shift = calm.matches || Math.abs(alle - shift) < .001 ? alle : mix(shift, alle, 1 - Math.exp(-dt * 6)); dirty = true } // på mobil viker Jeppe til høyre for den åpne listen
     if (cur < 1.65 && !calm.matches) { clock += dt * (1 + hype * .5); dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
     for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / .75);
     // Tegn bare når noe har endret seg
