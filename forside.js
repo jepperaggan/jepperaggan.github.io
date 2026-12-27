@@ -305,19 +305,31 @@ async function start() {
         #include <colorspace_fragment>
       }` }));
   wine.frustumCulled = false; glass.add(wine);
-  function pour(level, tx, tz, ring = 0, t = 0) { // ring = hvor urolig overflaten er
+  function pour(level, tx, tz, ring = 0, t = 0, dip = 0) { // ring = hvor urolig overflaten er, dip = hvor dypt virvelen suger midten ned
     wine.visible = level > .03; if (!wine.visible) return;
     const P = wineGeo.attributes.position; let n = 0;
     for (let r = 0; r < wineRows; r++) for (let a = 0; a <= A; a++) {
       const th = a / A * Math.PI * 2, cx = Math.cos(th), sz = Math.sin(th), rim = radius(level);
-      const surf = clamp(level + rim * (cx * tx + sz * tz), .02, 2.05), q = r < V ? 0 : (r - V + 1) / C;
-      const y = (r < V ? surf * r / (V - 1) : mix(surf, level, q)) + (q && ring * (Math.cos((1 - q) * 15 - t * 170) * (.35 + q * q) + .5 * Math.sin(3 * th + t * 60) * q * (1 - q) * 4) * Math.min(1, q * 6));
+      const surf = clamp(level + dip + rim * (cx * tx + sz * tz), .02, 2.05), q = r < V ? 0 : (r - V + 1) / C;
+      const y = (r < V ? surf * r / (V - 1) : mix(surf, level + dip, q) - 2 * dip * q * (2 - q)) + (q && ring * (Math.cos((1 - q) * 15 - t * 170) * (.35 + q * q) + .5 * Math.sin(3 * th + t * 60) * q * (1 - q) * 4) * Math.min(1, q * 6));
       const rad = (r < V ? radius(y) : radius(surf) * (1 - (r - V + 1) / C)) * .985;
       P.setXYZ(n++, cx * rad, y + .012, sz * rad);
     }
     P.needsUpdate = true; wineGeo.computeVertexNormals();
   }
   world.add(glass); wine.castShadow = true;
+  // Virvelen: glasset (gx, gz) følger musa, og vinen (x, z) henger etter i en fjær med litt demping. Kjører du i sirkel, løper bølgen rundt som på vinsmaking
+  const swirl = { gx: 0, gz: 0, x: 0, z: 0, vx: 0, vz: 0, dip: 0 };
+  function stir(dt, ax, az) {
+    const W0 = 7.5, o = swirl;
+    for (let n = Math.ceil(dt * 120), h = dt / n; n > 0; n--) {
+      const f = 1 - Math.exp(-14 * h), dx = (ax - o.gx) * f, dz = (az - o.gz) * f; o.gx += dx; o.gz += dz;
+      o.vx += (W0 * W0 * (o.gx - o.x) + 1.3 * (dx / h - o.vx)) * h; o.vz += (W0 * W0 * (o.gz - o.z) + 1.3 * (dz / h - o.vz)) * h;
+      o.x += o.vx * h; o.z += o.vz * h;
+      o.dip = mix(o.dip, .24 * Math.tanh(Math.abs((o.x - o.gx) * o.vz - (o.z - o.gz) * o.vx) * .5), 1 - Math.exp(-4 * h));
+    }
+    return Math.hypot(o.x - o.gx, o.z - o.gz) + Math.hypot(o.vx, o.vz) * .1 + o.dip > .008; // sant så lenge vinen er i bevegelse
+  }
 
   /* Strålen, kronen og dråpene. Alt er en funksjon av p, så spruten går baklengs når du sveiper tilbake. */
   const juice = new T.MeshPhysicalMaterial({ color: '#4C0310', emissive: '#180003', roughness: .3, specularIntensity: .35, clearcoat: .75, clearcoatRoughness: .02, envMapIntensity: .55, side: T.DoubleSide });
@@ -734,9 +746,10 @@ async function start() {
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
     return glyphs[ch] = { g, adv };
   }
-  [...'raggan.no'].forEach((ch, i) => {
+  const white = new T.MeshPhysicalMaterial({ color: '#F2EFEA', roughness: .35, envMapIntensity: .8, clearcoat: 1, clearcoatRoughness: .05 }); // bare prikken har farge
+  [...'raggan.no'].forEach(ch => {
     if (ch === '.') return hops.push({ j: 1 });
-    const m = new T.Mesh(glyph(ch).g, new T.MeshPhysicalMaterial({ color: ['#0B36F0', '#FF6F92', '#067A48', '#E3200C', '#2FA4FF', '#FF5518', '', '#F2EFEA', '#0B36F0'][i], roughness: .35, envMapIntensity: .8, clearcoat: 1, clearcoatRoughness: .05 }));
+    const m = new T.Mesh(glyph(ch).g, white);
     m.castShadow = m.receiveShadow = true; letters.add(m); hops.push({ m, j: 1, out: new T.Vector3(), spin: new T.Vector3(rnd(-3, 3), rnd(-2.4, 2.4), rnd(-2.2, 2.2)) });
   });
   // Billig glass til velkomstsiden, som tegnes hele tiden: bare kanter og lysstriper
@@ -754,7 +767,7 @@ async function start() {
     const U = 24 * Math.tan(Math.PI / 12), k = U / H, pad = parseFloat(getComputedStyle(pages[HI]).paddingLeft), foot = feet[HI].offsetTop, rows = narrow ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]] : [[0, 1, 2, 3, 4, 5, 6, 7, 8]], text = 'raggan.no';
     const adv = i => i === 6 ? .34 : glyph(text[i]).adv + .015, wide = rows.map(r => r.reduce((a, i) => a + adv(i), 0)), pitch = .8;
     const topY = narrow ? 34 : 0, room = foot - topY - (narrow ? 30 : 0);
-    em = Math.min((W - 2 * pad) / Math.max(...wide), room / (narrow ? .62 + pitch * 2 + .75 : 1.5)) * k;
+    em = Math.min((W - 2 * pad - (narrow ? 0 : 44)) / Math.max(...wide), room / (narrow ? .62 + pitch * 2 + .75 : 1.5)) * k;
     const tall = (.56 + pitch * (rows.length - 1)) * em, mid = (H / 2 - topY - room / 2) * k + (narrow ? -.02 : .04) * em;
     rows.forEach((r, q) => { let x = -wide[q] * em / 2; const y = mid + tall / 2 - .56 * em - q * pitch * em;
       r.forEach(i => { const a = adv(i) * em, o = hops[i]; o.x = x + a / 2; o.y = y; x += a; if (i === 6) { dot = { x: o.x / U, y: (y + .15 * em) / U, r: .15 * em / U }; o.y += .15 * em } }) });
@@ -815,7 +828,7 @@ async function start() {
 
   /* ---------- Scenen som funksjon av p ---------- */
   const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
-  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, hype = 0, shift = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
+  let mx = 0, my = 0, tmx = 0, tmy = 0, clock = 0, hype = 0, shift = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
   function pose(p) {
     const pageH = pages[0].offsetHeight;
     titles.forEach((m, i) => { const d = p + 2 - i; m.position.y = (m.userData.y + d * pageH) * px; const on = Math.abs(d) < 1; m.visible = on && i !== HI;
@@ -836,7 +849,7 @@ async function start() {
     lid.morphTargetInfluences[0] = p < 1 ? seg(p, .5, .61) : 0;
     disco.value = 0; lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1; lack.specularIntensity = 1;
     if (p < 0) { // Punktumet i raggan.no løsner, vokser og blir til bollen
-      const t = seg(p, -.95, -.38), n = clamp((enter - .47) / .53), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) * .12 * (1 - t);
+      const t = seg(p, -.95, -.38), n = clamp((enter - .47) / .53), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) ** 2 * .15 * em / U * (1 - t);
       place(mix(dot.x, 0, t), mix(dot.y, Y / U, t) + hop * (.36 - dot.y) + jump + Math.sin(t * Math.PI) * .06, mix(dot.r, R * K / U, t), .1 * (1 - t) + .9 * b); // foran bokstavene mens den faller
       ball.position.y -= .5 * openA; const roll = (1 - t) * 5 + b * 4; ball.rotation.set(openA * .42, 0, roll);
       lack.color.copy(yellow); wet.value = 0; lack.roughness = .32;
@@ -865,7 +878,9 @@ async function start() {
     if (glass.visible) {
       glass.scale.setScalar(1); glass.position.set(0, mix(-6, -.5, gIn) - gOut * 6, 0); glass.rotation.set(.2, 0, Math.sin(clamp((p - .7) / .5) * Math.PI * 2) * .1 + gOut * .5);
       const calmer = 1 - seg(p, .8, 1), wave = Math.sin(clamp((p - .72) / .28) * Math.PI * 5) * calmer * .24, level = 1.12 * seg(p, .69, .93) * (1 - seg(p, 1.08, 1.36));
-      pour(level, wave - mx * .12 + slosh, wave * .5 - my * .08, .075 * seg(p, .7, .74) * calmer * Math.min(1, level * 2), p);
+      const on = seg(p, .88, 1) * (1 - seg(p, 1.06, 1.2)), sx = swirl.x - swirl.gx, sz = swirl.z - swirl.gz, m = Math.hypot(sx, sz), tilt = m && .5 * Math.tanh(m * 1.4) / m * on, lx = swirl.gx * .16 * on, lz = swirl.gz * .12 * on;
+      glass.position.x += swirl.gx * .34 * on; glass.position.z = swirl.gz * .4 * on; glass.rotation.z -= lx; glass.rotation.x += lz;
+      pour(level, wave + sx * tilt + Math.tan(lx), wave * .5 + sz * tilt + Math.tan(lz), .075 * seg(p, .7, .74) * calmer * Math.min(1, level * 2), p, swirl.dip * on);
       splash(p, level, HANG - R * 1.12 * ball.scale.x);
     }
 
@@ -906,9 +921,9 @@ async function start() {
       const t = clamp((p + .985) / .64), fly = t * t * (2.2 - 1.2 * t), c = calm.matches ? 0 : clock, vw = U * cam.aspect / 2, vh = U / 2;
       hops.forEach((o, i) => {
         if (!o.m) return;
-        const q = clamp((enter * 1.75 - i * .085) / .8), land = q < .55 ? 1 - (q / .55) ** 2 : .13 * Math.sin((q - .55) / .45 * Math.PI) * (1 - q) * 2, up = Math.sin(o.j * Math.PI) * .42 * em, turn = o.j * o.j * (3 - 2 * o.j) * Math.PI * 2;
-        o.m.scale.setScalar(em); o.m.position.set(o.x + o.out.x * fly * (vw * 1.3 + 2), o.y + land * (vh + em) + up + Math.sin(c * 1.5 + i * .9) * .022 * em + o.out.y * fly * 7.5, fly * 4.5 + up * .5);
-        o.m.rotation.set(o.spin.x * fly + my * .22 + land * .5, turn + o.spin.y * fly + mx * .38 + Math.sin(c * .9 + i) * .05, o.spin.z * fly + land * o.spin.z * .3);
+        const q = clamp((enter * 1.75 - i * .085) / .8), land = q < .55 ? 1 - (q / .55) ** 2 : .13 * Math.sin((q - .55) / .45 * Math.PI) * (1 - q) * 2, up = Math.sin(o.j * Math.PI) ** 2 * .15 * em;
+        o.m.scale.setScalar(em); o.m.position.set(o.x + o.out.x * fly * (vw * 1.3 + 2), o.y + land * (vh + em) + up + Math.sin(c * 1.5 + i * .9) * .022 * em + o.out.y * fly * 7.5, fly * 4.5);
+        o.m.rotation.set(o.spin.x * fly + my * .1 + land * .5, o.spin.y * fly + mx * .15 + Math.sin(c * .9 + i) * .05, o.spin.z * fly + land * o.spin.z * .3);
       });
       // x og y er andeler av halve skjermen, z og størrelse i scenens mål
       const hover = (g, i, x, y, z, size) => {
@@ -964,13 +979,14 @@ async function start() {
     const dt = Math.min(.05, (now - prev) / 1000); prev = now;
     const moving = cur !== (cur = calm.matches ? Math.round(where()) : pos);
     if (intro < 1) intro = Math.min(1, intro + dt / 2);
-    mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5)); slosh = (tmx - mx) * .35;
+    mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5));
+    if (Math.abs(cur - VIN) < .25 && stir(dt, clamp(tmx * cam.aspect, -.9, .9), tmy)) dirty = true;
     // Klarer ikke telefonen 50 bilder i sekundet, tegner vi litt grovere i stedet for å hakke
     if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
     hype = mix(hype, party, 1 - Math.exp(-dt * 4));
     if (shift !== alle) { shift = calm.matches || Math.abs(alle - shift) < .001 ? alle : mix(shift, alle, 1 - Math.exp(-dt * 6)); dirty = true } // på mobil viker Jeppe til høyre for den åpne listen
     if (cur < 1.65 && !calm.matches) { clock += dt * (1 + hype * .5); dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
-    for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / .75);
+    for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / 1.1);
     // Tegn bare når noe har endret seg
     if (!dirty && cur === px0 && intro === 1 && Math.abs(tmx - mx) + Math.abs(tmy - my) < .0006) return;
     dirty = intro < 1; px0 = cur;
@@ -980,11 +996,11 @@ async function start() {
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { tmx = e.clientX / W * 2 - 1; tmy = e.clientY / H * 2 - 1 } }, { passive: true });
   calm.addEventListener('change', () => { intro = 1; tmx = tmy = 0; dirty = true });
   document.getElementById('scene').addEventListener('webglcontextrestored', () => dirty = true);
-  // Bokstavene hopper når du tar på dem, eller drar musa over
+  // Bokstavene letter litt når musa kommer inn over dem, eller du trykker
   const poke = e => {
     if (Math.abs(cur - HI) > .15 || calm.matches) return;
     const k = 24 * Math.tan(Math.PI / 12) / H, x = (e.clientX - W / 2) * k, y = (H / 2 - e.clientY) * k;
-    hops.forEach((o, i) => { const mid = i === 6 ? 0 : .27 * em; if (o.j === 1 && Math.abs(x - o.x) < .3 * em && Math.abs(y - o.y - mid) < .4 * em) o.j = 0 });
+    hops.forEach((o, i) => { const mid = i === 6 ? 0 : .27 * em; const on = Math.abs(x - o.x) < .3 * em && Math.abs(y - o.y - mid) < .4 * em; if (on && o.j === 1 && (!o.on || e.type === 'pointerdown')) o.j = 0; o.on = on });
   };
   addEventListener('pointerdown', poke, { passive: true }); addEventListener('pointermove', e => { if (e.pointerType === 'mouse') poke(e) }, { passive: true });
   // Tegn hver scene én gang først, så ingenting må lages mens du drar
