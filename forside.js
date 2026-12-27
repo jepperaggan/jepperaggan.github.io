@@ -146,10 +146,10 @@ const BOOK_TIL = 'https://formsubmit.co/ajax/jeppe@raggan.no'; // FormSubmit-adr
   form.querySelector('[type=button]').onclick = () => box.close();
   form.onsubmit = async e => {
     e.preventDefault(); if (send.disabled) return;
-    const data = Object.fromEntries(new FormData(form)); send.disabled = true; info.textContent = 'Sender …';
+    const data = new URLSearchParams(new FormData(form)); data.set('_subject', `Booking: ${data.get('event')}, ${data.get('navn')}`); send.disabled = true; info.textContent = 'Sender … det kan ta noen sekunder.';
     try {
       if (!BOOK_TIL) throw 0;
-      const res = await fetch(BOOK_TIL, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...data, _subject: `Booking: ${data.event}, ${data.navn}` }), signal: AbortSignal.timeout(15000) });
+      const res = await fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, signal: AbortSignal.timeout(45000) }); // skjemadata, ikke JSON: da slipper vi en treg forhåndssjekk
       if (!res.ok || String((await res.json()).success) !== 'true') throw 0;
       box.classList.add('sendt'); info.textContent = 'Takk! Forespørselen er sendt, og du hører fra meg.';
     } catch { info.textContent = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.' }

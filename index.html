@@ -29,7 +29,7 @@ header{position:fixed;z-index:3;top:0;left:0;right:0;padding:calc(var(--st) + 22
 header.off{opacity:0;visibility:hidden}
 header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weight:700;line-height:1.3;text-decoration:none;pointer-events:auto}
 
-.page{position:relative;height:100lvh;min-height:520px;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;
+.page{position:relative;height:100lvh;min-height:520px;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;overflow:clip;
   background:var(--c);color:var(--i);display:flex;flex-direction:column;justify-content:space-between;
   /* 100lvh, så neste side aldri titter fram når nettleserlinja trekker seg inn; innholdet holder seg over linja */
   --bar:calc(100lvh - 100svh);padding:calc(var(--st) + 68px) var(--pad) calc(var(--sb) + var(--bar) + 34px)}
