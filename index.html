@@ -3,187 +3,144 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Raggan</title>
-<meta name="description" content="Vinprofil, UV-indeks, Rummy og Chicago. Små apper som legger seg på hjemskjermen.">
-<meta name="theme-color" content="#F5F5F3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0E0D10" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="vin/icon-192.png">
-<link rel="apple-touch-icon" href="vin/icon-180.png">
-<link rel="prefetch" href="vin/">
+<title>raggan.no · Små apper fra Jeppe</title>
+<meta name="description" content="Gul bolle, Vinprofil, Rummy, Chicago, Amerikaner og UV-indeks. Små apper fra Jeppe, rett i nettleseren. Og DJ Jeppe, for booking.">
+<meta name="theme-color" content="#F1F2F6">
+<link rel="icon" href="gulbolle/icon-192.png">
+<link rel="apple-touch-icon" href="gulbolle/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@100..150,500..900&family=Caveat:wght@700&display=swap" rel="stylesheet">
 <style>
-/* Én smal kolonne: Vinprofil som hovedkort øverst, kortspillene samlet i en gruppert liste under. */
-:root{
-  --bg:#F5F5F3; --surface:#FFFFFF; --ink:#151417; --muted:#6E6C72; --faint:#A3A1A6;
-  --line:rgba(21,20,23,.09); --shadow:rgba(21,20,23,.08); --press:#EFEEEB;
-  --wine:#7A1F3D; --wine-deep:#3A0C1C; --on-wine:#FBF4F6; --on-wine-muted:rgba(251,244,246,.72);
-  --font:"Geist",-apple-system,"Helvetica Neue",Arial,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
-  --ease:cubic-bezier(0.23,1,0.32,1);
-  color-scheme:light;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0E0D10; --surface:#1A191D; --ink:#F3F1F4; --muted:#A19EA6; --faint:#6D6A72;
-  --line:rgba(255,255,255,.09); --shadow:rgba(0,0,0,.4); --press:#232227;
-  --wine:#8E2A4B; --wine-deep:#2A0814; color-scheme:dark }}
-:root[data-theme="dark"]{
-  --bg:#0E0D10; --surface:#1A191D; --ink:#F3F1F4; --muted:#A19EA6; --faint:#6D6A72;
-  --line:rgba(255,255,255,.09); --shadow:rgba(0,0,0,.4); --press:#232227;
-  --wine:#8E2A4B; --wine-deep:#2A0814; color-scheme:dark }
+/* Én app per skjerm. Lerretet ligger fast bak teksten og følger scrollen, se skriptet nederst. */
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--font);letter-spacing:-.01em;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column}
-a{color:inherit;text-decoration:none}
-.wrap{width:100%;max-width:520px;margin:0 auto;flex:1;display:flex;flex-direction:column;gap:36px;
-  padding:calc(env(safe-area-inset-top,0px) + 64px) calc(env(safe-area-inset-right,0px) + 20px) calc(env(safe-area-inset-bottom,0px) + 28px) calc(env(safe-area-inset-left,0px) + 20px)}
-.eyebrow{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0}
-header{display:flex;flex-direction:column;gap:10px}
-h1{margin:0;font-size:clamp(40px,12vw,52px);line-height:1;font-weight:600;letter-spacing:-.045em;text-wrap:balance}
-.lede{margin:0;color:var(--muted);font-size:17px;line-height:1.45;max-width:32ch}
+html{-webkit-text-size-adjust:100%;scroll-snap-type:y mandatory;scrollbar-width:none;background:var(--bg)}
+html::-webkit-scrollbar{display:none}
+html.pager{scroll-snap-type:none;overscroll-behavior:none;touch-action:pinch-zoom}html.zoomed{touch-action:auto}
+:root{--bg:#F1F2F6;--ink:#12141C;--pad:clamp(20px,3.4vw,56px);--ease:cubic-bezier(.16,1,.3,1);
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+body{margin:0;color:var(--ink);font:500 20px/1.4 "Anybody",system-ui,sans-serif;font-stretch:100%;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+::selection{background:var(--ink);color:var(--bg)}
+a{color:inherit}
+#scene{position:fixed;inset:0;width:100%;height:100lvh;z-index:0;pointer-events:none;display:block}
 
-/* Hovedkort: Vinprofil */
-.feature{position:relative;display:flex;flex-direction:column;gap:22px;padding:22px;border-radius:26px;overflow:hidden;color:var(--on-wine);
-  background:radial-gradient(120% 90% at 85% 0%,var(--wine) 0%,var(--wine-deep) 72%);
-  box-shadow:0 18px 40px -18px rgba(58,12,28,.55),0 0 0 .5px rgba(0,0,0,.06);
-  transition:transform 160ms var(--ease)}
-.feature:active{transform:scale(.985)}
-.feature .top{display:flex;align-items:center;gap:14px}
-.feature .icon{width:60px;height:60px;border-radius:15px;flex:none;box-shadow:0 0 0 .5px rgba(255,255,255,.18),0 6px 16px rgba(0,0,0,.3)}
-.feature .name{display:block;font-size:26px;font-weight:600;letter-spacing:-.03em;line-height:1.1}
-.feature .badge{display:inline-block;margin-top:5px;font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--on-wine-muted)}
-.feature p{margin:0;font-size:16px;line-height:1.5;color:var(--on-wine-muted);max-width:34ch}
-.feature .open{display:flex;align-items:center;justify-content:space-between;padding-top:16px;border-top:1px solid rgba(255,255,255,.14);font-weight:500;font-size:15px}
-.feature .open svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;transition:transform 160ms var(--ease)}
-.feature:active .open svg{transform:translateX(3px)}
+header{position:fixed;z-index:3;top:0;left:0;right:0;padding:calc(var(--st) + 22px) var(--pad) 0;color:var(--ink);transition:color .4s,opacity .3s;pointer-events:none}
+header.off,nav.off{opacity:0;visibility:hidden}
+header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weight:700;line-height:1.3;text-decoration:none;pointer-events:auto}
 
-/* Kortspill: gruppert liste */
-.group{display:flex;flex-direction:column;gap:10px}
-.group .eyebrow{padding:0 4px}
-.list{list-style:none;margin:0;padding:0;border-radius:20px;background:var(--surface);box-shadow:0 0 0 .5px var(--line),0 1px 2px var(--shadow);overflow:hidden}
-.row{display:flex;align-items:center;gap:14px;padding:12px 14px;transition:background-color 120ms ease}
-.row:active{background:var(--press)}
-.list li{position:relative}
-.list li + li::before{content:"";position:absolute;top:0;left:74px;right:0;height:1px;background:var(--line);transform:scaleY(.5);transform-origin:top}
-.row .icon{width:46px;height:46px;border-radius:11px;flex:none;box-shadow:0 0 0 .5px rgba(0,0,0,.12)}
-.row .txt{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
-.row .tt{flex:1;min-width:0}
-.row .name{display:block;font-size:17px;font-weight:500;letter-spacing:-.015em}
-.row .desc{display:block;font-size:14px;color:var(--muted);line-height:1.35;margin-top:1px}
-.row .chev{width:16px;height:16px;flex:none;stroke:var(--faint);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
-@media (hover:hover) and (pointer:fine){ .row:hover{background:var(--press)} .feature:hover .open svg{transform:translateX(3px)} }
-a:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:20px}
+.page{position:relative;height:100lvh;min-height:520px;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden;
+  background:var(--c);color:var(--i);display:flex;flex-direction:column;justify-content:space-between;
+  /* 100lvh, så neste side aldri titter fram når nettleserlinja trekker seg inn; innholdet holder seg over linja */
+  --bar:calc(100lvh - 100svh);padding:calc(var(--st) + 68px) var(--pad) calc(var(--sb) + var(--bar) + 34px)}
+.gl .page{background:none}
+.page :is(h1,h2){margin:0;font-weight:900;font-stretch:var(--s,extra-expanded);line-height:.95;letter-spacing:-.03em;white-space:nowrap;text-align:center;
+  font-size:min(calc((100vw - 2*var(--pad))/var(--k)),30svh)}
+.gl .page :is(h1,h2){color:transparent}
+#hjem h1{margin-block:auto}
+#dj{background:linear-gradient(#F2A08C 45%,#32102F 75%)}.gl #dj{background:none}#dj p{max-width:27ch}#dj .foot{--i:#FFFFFF;--c:#32102F;color:#FFFFFF}
+.foot{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:space-between;gap:24px 40px}
+.foot p{margin:0;max-width:32ch;text-wrap:pretty}
+.foot p+p{margin-top:10px}
+.small{font-size:16px}
+.go{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:28px;background:var(--i);color:var(--c);
+  font-weight:800;font-size:18px;text-decoration:none;white-space:nowrap;touch-action:manipulation;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.btn:active{transform:scale(.96)}
+a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+.btn:focus-visible{outline-color:var(--i)}
 
-.hint{margin:-12px 4px 0;font-size:14px;color:var(--muted);line-height:1.5}
-.hint b{color:var(--ink);font-weight:500}
+nav{position:fixed;z-index:3;right:calc(var(--pad) - 16px);top:50%;transform:translateY(-50%);color:var(--nav,var(--ink));transition:color .4s,opacity .3s}
+nav a{display:grid;place-items:center;width:44px;height:44px;border-radius:22px}
+nav a::before{content:"";width:10px;height:10px;border-radius:5px;border:2px solid currentColor;transition:height .4s var(--ease),width .4s var(--ease),background-color .3s}
+nav a[aria-current]::before{height:28px;background:currentColor}
+@media (hover:hover){.btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}nav a:hover::before{background:currentColor}}
 
-.foot{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted)}
-.credit{display:flex;align-items:center;gap:10px}
-.mark{width:28px;height:28px;flex:none;color:var(--ink)}
-.credit-txt{display:flex;flex-direction:column;line-height:1.15}
-.credit-txt small{font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-.credit-txt span{font-size:14px;font-weight:500;color:var(--ink);letter-spacing:-.01em}
-.domain{font-family:var(--mono);font-size:11px;letter-spacing:.08em;color:var(--faint)}
-
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.rise{animation:rise 420ms var(--ease) both}
-.d1{animation-delay:50ms}.d2{animation-delay:100ms}.d3{animation-delay:150ms}.d4{animation-delay:200ms}
-@media (prefers-reduced-motion: reduce){
-  .feature,.feature .open svg,.row{transition:none}.feature:active{transform:none}
-  .rise{animation:fade 200ms ease both} @keyframes fade{from{opacity:0}to{opacity:1}}
+@media (max-width:760px),(max-aspect-ratio:9/10){
+  body{font-size:17px}
+  .page{padding-bottom:calc(var(--sb) + var(--bar) + 60px)}
+  .foot{flex-direction:column;align-items:stretch;gap:18px}
+  .foot p,#dj p{max-width:36ch}
+  .go{justify-content:stretch}.btn{flex:1 1 40%;padding:0 12px}
+  nav.off{opacity:1;visibility:visible}
+  nav{top:auto;bottom:calc(var(--sb) + 8px);left:50%;right:auto;transform:translateX(-50%);display:flex}
+  nav a[aria-current]::before{height:10px;width:28px}
 }
-@media (prefers-contrast: more){ .list{box-shadow:0 0 0 1.5px var(--ink)} .row .desc,.lede,.hint{color:var(--ink)} .feature p{color:var(--on-wine)} }
+@media (max-height:560px) and (min-aspect-ratio:1/1){
+  body{font-size:16px}header{padding-top:calc(var(--st) + 10px)}header a{font-size:14px}
+  nav{display:none}#dj .go{flex-direction:column}
+  .page{min-height:0;padding-top:calc(var(--st) + 38px);padding-bottom:calc(var(--sb) + var(--bar) + 14px)}
+  .page :is(h1,h2){font-size:min(calc((100vw - 2*var(--pad))/var(--k)),22svh)}
+  .foot p{max-width:36ch}.foot p+p{margin-top:4px}.small{font-size:14px}.btn{min-height:46px;padding:0 20px;font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-snap-type:none}.btn,nav a::before,header,nav{transition:none}.btn:hover,.btn:active{transform:none}}
 </style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
-<body ontouchstart="">
-<main class="wrap">
-  <header class="rise">
-    <p class="eyebrow">raggan.no</p>
-    <h1>Små apper til hverdagen</h1>
-    <p class="lede">Vin, sol og kortspill. Legg dem på hjemskjermen, så oppfører de seg som vanlige apper.</p>
-  </header>
-
-  <a class="feature rise d1" href="vin/">
-    <div class="top">
-      <img class="icon" src="vin/icon-180.png" alt="" width="60" height="60">
-      <div><span class="name">Vinprofil</span><span class="badge">Krever innlogging</span></div>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header><a href="#hjem">raggan.no</a></header>
+<main>
+  <section class="page" id="hjem" style="--c:#F1F2F6;--i:#12141C;--k:8.9">
+    <h1>raggan.no</h1>
+    <div class="foot">
+      <p>Små hverdagsapper og kortspill, laget av Jeppe.</p>
+      <div class="go"><a class="btn" href="#gulbolle">Rull ned og se hva vi har</a></div>
     </div>
-    <p>Gi karakter til vinene du drikker. Appen lærer smaken din, velger fra vinkartet og holder styr på kjelleren.</p>
-    <span class="open">Åpne Vinprofil<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-  </a>
-
-  <section class="group rise d2" aria-labelledby="daily">
-    <h2 class="eyebrow" id="daily">Hverdag</h2>
-    <ul class="list">
-      <li>
-        <a class="row" href="uv/">
-          <img class="icon" src="uv/icon-180.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">UV-indeks</span><span class="desc">Hvor sterk sola er nå, når du bør beskytte deg, og hvor lenge du tåler den.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-    </ul>
   </section>
-
-  <section class="group rise d2" aria-labelledby="games">
-    <h2 class="eyebrow" id="games">Kortspill</h2>
-    <ul class="list">
-      <li>
-        <a class="row" href="rummy/">
-          <img class="icon" src="rummy/apple-touch-icon.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">Rummy</span><span class="desc">Seks runder med stjerner og striper. Lavest sum vinner.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-      <li>
-        <a class="row" href="rummyspill/">
-          <img class="icon" src="rummyspill/apple-touch-icon.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">Rummy uten kortstokk</span><span class="desc">Spill rummy på mobilen, hver med sine kort. iPad eller TV som bord.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-      <li>
-        <a class="row" href="chicago/">
-          <img class="icon" src="chicago/apple-touch-icon.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">Chicago</span><span class="desc">Pokerhender og stikk. Først til 50, så siste stikk.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-      <li>
-        <a class="row" href="amerikaner/">
-          <img class="icon" src="amerikaner/apple-touch-icon.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">Amerikaner</span><span class="desc">Poengark for 2 til 6 spillere, runde for runde.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-    </ul>
-  </section>
-
-  <section class="group rise d2" aria-labelledby="party">
-    <h2 class="eyebrow" id="party">Selskapslek</h2>
-    <ul class="list">
-      <li>
-        <a class="row" href="gulbolle/">
-          <img class="icon" src="gulbolle/apple-touch-icon.png" alt="" width="46" height="46">
-          <span class="txt"><span class="tt"><span class="name">Gul bolle</span><span class="desc">Lapper i bollen: forklar, mim og lag én lyd. Alle skriver på egen mobil.</span></span>
-            <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
-        </a>
-      </li>
-    </ul>
-  </section>
-
-  <p class="hint rise d3"><b>Tips:</b> åpne en app i Safari og velg Del → «Legg til på Hjem-skjerm».</p>
-
-  <footer class="foot rise d4">
-    <div class="credit" aria-label="Utviklet av JayPee Designs">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-        <rect x="1" y="1" width="30" height="30" rx="9" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.25"/>
-        <text x="16" y="20.5" text-anchor="middle" font-family="Geist, -apple-system, Arial, sans-serif" font-weight="600" font-size="12" fill="currentColor" letter-spacing="-.3">JP</text>
-      </svg>
-      <span class="credit-txt"><small>Utviklet av</small><span>JayPee Designs</span></span>
+  <section class="page" id="gulbolle" style="--c:#1B49E0;--i:#FFFFFF;--k:7.1">
+    <h2>Gul bolle</h2>
+    <div class="foot">
+      <p>Alle skriver lapper på egen mobil. Så skal laget gjette dem: først forklart, så mimet, til slutt med bare én lyd.</p>
+      <div class="go"><a class="btn" href="gulbolle/">Spill Gul bolle</a></div>
     </div>
-    <span class="domain">raggan.no</span>
-  </footer>
+  </section>
+  <section class="page" id="vin" style="--c:#F7B4C0;--i:#560C22;--k:7.42">
+    <h2>Vinprofil</h2>
+    <div class="foot">
+      <p>Gi karakter til vinene du drikker. Appen lærer smaken din, velger fra vinkartet og holder styr på kjelleren.</p>
+      <div class="go"><a class="btn" href="vin/">Logg inn i Vinprofil</a></div>
+    </div>
+  </section>
+  <section class="page" id="uten" style="--c:#0B5740;--i:#EDFBF0;--k:9.86;--s:semi-expanded">
+    <h2>Uten kortstokk</h2>
+    <div class="foot">
+      <p>Glemt kortene? Hver spiller har hånda si på mobilen, og en iPad eller TV er bordet.</p>
+      <div class="go"><a class="btn" href="rummyspill/">Spill Rummy</a><a class="btn" href="chicagospill/">Spill Chicago</a></div>
+    </div>
+  </section>
+  <section class="page" id="poeng" style="--c:#CF2F1C;--i:#FFFFFF;--k:6.95;--s:expanded">
+    <h2>Poengark</h2>
+    <div class="foot">
+      <p>Har dere kortstokk, holder appen tellingen. Seks runder Rummy, Chicago til 50, eller Amerikaner for 2 til 6.</p>
+      <div class="go"><a class="btn" href="rummy/">Score Rummy</a><a class="btn" href="chicago/">Score Chicago</a><a class="btn" href="amerikaner/">Score Amerikaner</a></div>
+    </div>
+  </section>
+  <section class="page" id="uv" style="--c:#8AD0FB;--i:#0A2342;--k:7.02;--s:expanded">
+    <h2>UV-indeks</h2>
+    <div class="foot">
+      <div><p>Hvor sterk sola er nå, når du bør beskytte deg, og hvor lenge du tåler den.</p>
+      <p class="small">Vil du ha en app på hjemskjermen? Åpne den i Safari, trykk Del og velg «Legg til på Hjem-skjerm».</p></div>
+      <div class="go"><a class="btn" href="uv/">Sjekk UV nå</a></div>
+    </div>
+  </section>
+  <section class="page" id="dj" style="--c:#F2A08C;--i:#32102F;--n:#FFFFFF;--k:7.84;--s:extra-expanded">
+    <h2>DJ Jeppe</h2>
+    <div class="foot">
+      <p>Groovy feelgood house fra Hemsedal og Oslo. Send meg en melding på Instagram, så finner vi en dato.</p>
+      <div class="go"><a class="btn" href="https://www.instagram.com/jeppehr/">Book på Instagram</a><a class="btn" href="https://soundcloud.com/jeppehr">Hør på SoundCloud</a></div>
+    </div>
+  </section>
 </main>
+<nav aria-label="Sidene">
+  <a href="#hjem" aria-label="Forsiden" aria-current="true"></a>
+  <a href="#gulbolle" aria-label="Gul bolle"></a>
+  <a href="#vin" aria-label="Vinprofil"></a>
+  <a href="#uten" aria-label="Kortspill uten kortstokk"></a>
+  <a href="#poeng" aria-label="Poengark"></a>
+  <a href="#uv" aria-label="UV-indeks"></a>
+  <a href="#dj" aria-label="DJ Jeppe"></a>
+</nav>
+<script type="module" src="forside.js"></script>
 </body>
 </html>

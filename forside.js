@@ -1,0 +1,668 @@
+// Forsiden: én side per skjerm, og alt i 3D-scenen er en funksjon av scrollposisjonen.
+// I pose() er p = 0 Gul bolle, så velkomstsiden er -1 og DJ-siden er 5.
+import * as T from 'three';
+
+const root = document.documentElement, pages = [...document.querySelectorAll('.page')], links = [...document.querySelectorAll('nav a')];
+const theme = document.querySelector('meta[name=theme-color]');
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const LAST = pages.length - 1;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, t) => a + (b - a) * t;
+const seg = (p, a, b) => { const t = clamp((p - a) / (b - a)); return t * t * (3 - 2 * t) };
+const where = () => clamp(scrollY / pages[0].offsetHeight, 0, LAST);
+
+/* ---------- Fingeren styrer: aim følger bevegelsen din, pos glir etter, og scenen tegner pos ---------- */
+const GLIDE = 1700;  // ms for en hel side når du slipper, eller trykker på en prikk
+const SPEED = 1;     // høyeste fart i sider per sekund, så et kjapt sveip ikke hopper over animasjonen
+const pager = () => !calm.matches, feet = pages.map(s => s.querySelector('.foot'));
+let pageH = pages[0].offsetHeight, pos = where(), aim = pos, base = Math.round(pos), lo = 0, hi = LAST;
+let run = null, chase = null, touch = null, wheelEnd = 0, renderer;
+const idle = () => !run && !touch && !wheelEnd && aim === pos;
+function go(i, ms, v = 0) { // v = fart i sider per ms idet du slipper
+  i = clamp(i, 0, LAST);
+  if (calm.matches) { scrollTo(0, pages[i].offsetTop); return }
+  if (run && base === i) return;
+  base = i; run = null;
+  const d = i - aim, far = Math.abs(d);
+  if (far < .0005) { aim = i; return }
+  ms ??= GLIDE * (far < 1 ? Math.max(.35, far) : 1 + (far - 1) * .45);
+  run = { from: aim, d, ms, v: clamp(v * ms / d, 0, 2.4), t0: performance.now() };
+}
+// Ta tak i det som er på skjermen nå. Én bevegelse kommer aldri lenger enn til nabosiden.
+function grab() {
+  chase = run && { to: base, way: Math.sign(run.d), t: performance.now() };
+  if (run) { run = null; aim = pos }
+  const near = Math.round(aim), at = Math.abs(aim - near) < .2;
+  lo = Math.max(0, at ? near - 1 : Math.floor(aim)); hi = Math.min(LAST, at ? near + 1 : Math.ceil(aim));
+}
+const pull = px => aim = clamp(aim + px / pageH, lo, hi);
+function release(v) {
+  const near = Math.round(aim), a = Math.floor(aim), f = aim - a;
+  // Et nytt, kjapt sveip samme vei før siden er fremme betyr én side til
+  if (chase && Math.sign(v) === chase.way && Math.abs(v) > .0002 && performance.now() - chase.t < 250) return go(chase.to + chase.way, undefined, v);
+  if (Math.abs(aim - near) < .003) return go(near);
+  // Et sveip bestemmer retningen. Stopper du først, avgjør det hvor langt du har dratt.
+  go(clamp(Math.abs(v) > .0002 ? a + (v > 0) : a + (base <= a ? f > .25 : f > .75), lo, hi), undefined, v);
+}
+let last = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = clamp((now - last) / 1000, 0, .05); last = now;
+  if (calm.matches) return;
+  if (run) {
+    const t = clamp((now - run.t0) / run.ms);
+    aim = run.from + run.d * (t * t * (3 - 2 * t) + run.v * t * (1 - t) ** 2);
+    if (t === 1) { aim = base; run = null }
+  }
+  if (aim === pos) return;
+  const most = Math.max(SPEED, run ? Math.abs(run.d) / run.ms * 1600 : 0) * dt;
+  pos += clamp((aim - pos) * (1 - Math.exp(-dt * (touch ? 30 : 9))), -most, most);
+  if (Math.abs(aim - pos) < .0004) pos = aim;
+  scrollTo(0, pos * pageH);
+}
+requestAnimationFrame(tick);
+
+const zoomed = () => visualViewport.scale > 1.01; // knipezoom skal kunne panoreres fritt
+visualViewport.addEventListener('resize', () => root.classList.toggle('zoomed', zoomed()));
+const letGo = e => {
+  if (!touch) return;
+  const [first] = touch.trail, end = touch.trail.at(-1), still = e.timeStamp - end.t > 70, ms = end.t - first.t;
+  touch = null; release(still || ms < 8 ? 0 : (first.y - end.y) / ms / pageH);
+};
+addEventListener('touchstart', e => {
+  if (!pager() || e.touches.length > 1 || zoomed()) return letGo(e);
+  grab(); touch = { on: false, trail: [{ t: e.timeStamp, y: e.touches[0].clientY }] };
+}, { passive: true });
+addEventListener('touchmove', e => {
+  if (!touch) return;
+  const y = e.touches[0].clientY, t = e.timeStamp, prev = touch.trail.at(-1);
+  if (!touch.on) { if (Math.abs(y - prev.y) < 6) return; touch.on = true; touch.trail = [{ t, y }]; return } // et trykk er ikke et sveip
+  if (e.cancelable) e.preventDefault();
+  pull(prev.y - y);
+  touch.trail.push({ t, y }); while (t - touch.trail[0].t > 90) touch.trail.shift();
+}, { passive: false });
+addEventListener('touchend', letGo); addEventListener('touchcancel', letGo);
+
+let lastWheel = 0, lastMag = 0, way = 0, spent = false;
+addEventListener('wheel', e => {
+  if (!pager() || e.ctrlKey || zoomed()) return;
+  e.preventDefault();
+  const dy = e.deltaY * [1, 16, pageH][e.deltaMode], mag = Math.abs(dy), now = performance.now();
+  // Etterslepet fra trackpaden teller ikke når siden er nådd, bare en ny bevegelse gjør det.
+  const fresh = now - lastWheel > 140 || (spent && mag > lastMag * 1.4 + 4);
+  lastWheel = now; lastMag = mag;
+  if (fresh) { spent = false; grab() }
+  if (spent || !dy) return;
+  way = Math.sign(dy); pull(dy);
+  clearTimeout(wheelEnd); wheelEnd = 0;
+  if (aim === lo || aim === hi) { spent = true; base = aim } else wheelEnd = setTimeout(() => { wheelEnd = 0; release(way * .0004) }, 180);
+}, { passive: false });
+addEventListener('keydown', e => {
+  if (!pager() || e.metaKey || e.ctrlKey || e.altKey) return;
+  const to = { ArrowDown: base + 1, PageDown: base + 1, ' ': base + (e.shiftKey ? -1 : 1), ArrowUp: base - 1, PageUp: base - 1, Home: 0, End: LAST }[e.key];
+  if (to !== undefined) { e.preventDefault(); if (!e.repeat) go(to) }
+});
+document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); history.replaceState(null, '', a.hash); go(pages.findIndex(s => '#' + s.id === a.hash)) }));
+// Rullefelt, søk i siden og tabulator flytter siden utenom motoren.
+addEventListener('scroll', () => { if (idle() && Math.abs(scrollY - pos * pageH) > 1.5) pos = aim = where() }, { passive: true });
+addEventListener('scrollend', () => { if (pager() && idle()) go(Math.round(pos), 700) });
+pages.forEach((s, i) => s.addEventListener('focusin', () => { if (base !== i || (idle() && where() !== i)) go(i, 700) }));
+addEventListener('resize', () => { pageH = pages[0].offsetHeight; if (pager()) scrollTo(0, pos * pageH) });
+const setPager = () => root.classList.toggle('pager', pager());
+calm.addEventListener('change', setPager); setPager();
+
+/* ---------- Farger og tekst ---------- */
+const bgs = pages.map(s => s.style.getPropertyValue('--c').trim()), inks = pages.map(s => s.style.getPropertyValue('--i').trim());
+const bar = document.querySelector('header'), dots = document.querySelector('nav'); let current = -1, top = -1;
+function chrome(p) {
+  // Teksten viker mens gjenstandene skifter form, så ingenting ligger over dem.
+  if (renderer) feet.forEach((f, i) => { f.style.opacity = pager() ? 1 - clamp((Math.abs(p - i) - .08) / .2) : 1 });
+  const near = Math.round(p), over = Math.floor(p + .04);
+  if (over !== top) { top = over; bar.style.color = inks[over] }
+  bar.classList.toggle('off', p < .7); dots.classList.toggle('off', p < .5);
+  if (near !== current) {
+    current = near;
+    root.style.setProperty('--ink', inks[near]); root.style.setProperty('--nav', pages[near].style.getPropertyValue('--n') || inks[near]); root.style.setProperty('--bg', bgs[near]);
+    theme.content = bgs[near];
+    links.forEach((a, k) => k === near ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  }
+}
+
+try { renderer = new T.WebGLRenderer({ canvas: document.getElementById('scene'), antialias: true, powerPreference: 'high-performance' }) }
+catch { /* Uten WebGL står fargesidene og lenkene igjen. */ }
+if (renderer) start(); else addEventListener('scroll', () => chrome(where()), { passive: true });
+
+async function start() {
+  await Promise.race([Promise.all([document.fonts.load('900 expanded 80px Anybody', 'Gulø'), document.fonts.load('700 40px Caveat', 'Bø')]), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
+
+  renderer.toneMapping = T.NeutralToneMapping; renderer.toneMappingExposure = .95;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(30, 1, .1, 60); cam.position.z = 12;
+
+  /* Studio: tre lysflater som gir refleksene i lakk og glass. */
+  {
+    const s = new T.Scene(); s.background = new T.Color(.42, .43, .46);
+    const box = (w, h, x, y, z, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m) };
+    box(9, 5, -5, 8, 4, 9); box(3, 11, 9, 1, 3, 6); box(2, 10, -10, 0, 0, 5); box(14, 3, 0, -8, 3, .9);
+    const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromScene(s, .02).texture; pm.dispose();
+  }
+  const sun = new T.DirectionalLight(0xffffff, 2.3); sun.position.set(-3.4, 5.6, 10.5); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 26 }); scene.add(sun);
+  const wall = new T.Mesh(new T.PlaneGeometry(60, 40), new T.ShadowMaterial({ opacity: .2, depthWrite: false })); wall.position.z = -2.1; wall.receiveShadow = true; scene.add(wall);
+
+  const world = new T.Group(); scene.add(world);
+  const shade = o => { o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true }); return o };
+  const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t };
+  let seed = 7; const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647 };
+
+  /* ---------- Ballen / bollen / sola ---------- */
+  const ABSORB = 'vec3(2.1, 6.4, 4.4)', wet = { value: 0 };
+  const R = 1.3, ball = new T.Group(), lack = new T.MeshPhysicalMaterial({ color: '#FFCB00', roughness: .32, clearcoat: 1, clearcoatRoughness: .06, side: T.DoubleSide });
+  lack.onBeforeCompile = s => { // wet = 1: samme vin i dråpen som i glasset
+    s.uniforms.wet = wet;
+    s.fragmentShader = 'uniform float wet;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .4, .45) * exp(-${ABSORB} * abs(dot(normal, normalize(vViewPosition))) * 1.1), wet);`);
+  };
+  const half = (() => {
+    const pts = [], th = .1, n = 40;
+    for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; pts.push(new T.Vector2(Math.sin(a) * R, -Math.cos(a) * R)) }
+    for (let i = 1; i < 8; i++) { const a = i / 8 * Math.PI; pts.push(new T.Vector2(R - th / 2 + Math.cos(a) * th / 2, Math.sin(a) * .035)) }
+    for (let i = n; i >= 0; i--) { const a = i / n * Math.PI / 2; pts.push(new T.Vector2(Math.sin(a) * (R - th), -Math.cos(a) * (R - th))) }
+    return new T.LatheGeometry(pts, 96);
+  })();
+  const bowl = new T.Mesh(half, lack), lid = new T.Mesh(half.clone(), lack); lid.rotation.x = Math.PI;
+  { // Lokket kan trekkes ut til spissen på en dråpe
+    const g = lid.geometry, P = g.attributes.position, tip = P.clone();
+    for (let i = 0; i < P.count; i++) {
+      const h = clamp(P.getY(i) / -R), u = Math.asin(h) / (Math.PI / 2), k = h > .9999 ? 0 : (1 - u * u) * (1 - .22 * u * u) / Math.sqrt(1 - h * h);
+      tip.setXYZ(i, P.getX(i) * k, -R * 1.72 * u, P.getZ(i) * k);
+    }
+    const n = g.clone(); n.setAttribute('position', tip); n.computeVertexNormals();
+    g.morphAttributes.position = [tip]; g.morphAttributes.normal = [n.attributes.normal]; lid.updateMorphTargets();
+  }
+  ball.add(bowl, lid); shade(ball); world.add(ball);
+
+  const words = ['Brunost', 'Elg', 'Dugnad', 'Rulletrapp', 'Kongen', 'Slalåm', 'Vaffel', 'Tannlege', 'Bunad', 'Sjøorm', 'Trikk', 'Solbrent', 'Matpakke', 'Hytte', 'Måke', 'Ostehøvel', 'Påske', 'Badstue'];
+  const slips = new T.Group(); ball.add(slips);
+  const slipGeo = new T.PlaneGeometry(.78, .42, 12, 1);
+  { const a = slipGeo.attributes.position; for (let i = 0; i < a.count; i++) a.setZ(i, .1 * Math.cos(a.getX(i) * 4.2)); slipGeo.computeVertexNormals() }
+  words.forEach((w, i) => {
+    const map = paint(384, 208, (c, W, H) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.fillStyle = '#16244F'; c.font = '700 84px Caveat, cursive'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(w, W / 2, H / 2, W - 40) });
+    const m = new T.Mesh(slipGeo, new T.MeshStandardMaterial({ map, roughness: .85, side: T.DoubleSide }));
+    const a = i / words.length * Math.PI * 2 + rnd(-.25, .25), inside = i % 3 === 2, r = inside ? rnd(.1, .7) : rnd(1.25, 2.35);
+    m.userData = { from: new T.Vector3(Math.cos(a) * rnd(.05, .55), rnd(-.75, -.1), Math.sin(a) * rnd(.05, .55)),
+      to: inside ? new T.Vector3(Math.cos(a) * r, rnd(-.25, .3), Math.sin(a) * r) : new T.Vector3(Math.cos(a) * r, rnd(.35, 1.75), Math.sin(a) * r * .55 + .3),
+      r0: [rnd(-1, 1), rnd(-3, 3), rnd(-1, 1)], r1: [rnd(-.7, .3), rnd(-.5, .5), rnd(-.6, .6)], spin: rnd(-1, 1) * 5, late: rnd(0, .3) };
+    slips.add(m);
+  }); slips.children[1].userData.to.y -= .3; shade(slips); // «Elg» lå over «Brunost»
+
+  /* ---------- Vinglasset ---------- */
+  const glass = new T.Group(), prof = [[0, 0], [.2, .02], [.45, .12], [.72, .36], [.9, .7], [.95, 1.02], [.92, 1.35], [.84, 1.72], [.74, 2.1]];
+  const curve = new T.SplineCurve(prof.map(a => new T.Vector2(...a))), inner = curve.getPoints(60);
+  const radius = y => { for (let i = 1; i < inner.length; i++) if (inner[i].y >= y) { const a = inner[i - 1], b = inner[i]; return mix(a.x, b.x, (y - a.y) / (b.y - a.y || 1)) } return inner.at(-1).x };
+  {
+    const w = .03, pts = [new T.Vector2(0, -1.42), new T.Vector2(.74, -1.42), new T.Vector2(.77, -1.4), new T.Vector2(.74, -1.375), new T.Vector2(.3, -1.32), new T.Vector2(.09, -1.2), new T.Vector2(.055, -1), new T.Vector2(.05, -.4), new T.Vector2(.075, -.12), new T.Vector2(.2, -.03)];
+    inner.slice(10).forEach(v => pts.push(new T.Vector2(v.x + w, v.y))); pts.push(new T.Vector2(.755, 2.12));
+    [...inner].reverse().forEach(v => pts.push(new T.Vector2(v.x, v.y)));
+    const g = new T.Mesh(new T.LatheGeometry(pts, 96), new T.MeshPhysicalMaterial({ color: '#fff', roughness: 0, transmission: 1, thickness: .45, ior: 1.48, dispersion: 1.5, envMapIntensity: 1.25 }));
+    glass.add(g);
+  }
+  const A = 56, V = 18, C = 7, wineGeo = new T.BufferGeometry(), wineRows = V + C;
+  wineGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(wineRows * (A + 1) * 3), 3));
+  { const ix = []; for (let r = 0; r < wineRows - 1; r++) for (let a = 0; a < A; a++) { const i = r * (A + 1) + a, j = i + A + 1; ix.push(i, j, i + 1, i + 1, j, j + 1) } wineGeo.setIndex(ix) }
+  wineGeo.setAttribute('top', new T.BufferAttribute(Float32Array.from({ length: wineRows * (A + 1) }, (_, n) => Math.max(0, (Math.floor(n / (A + 1)) - V + 1) / C)), 1));
+  // Vin farger lyset som går gjennom den: nesten svart der glasset er tykt, rubinrød der det er tynt.
+  const wine = new T.Mesh(wineGeo, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { back: { value: new T.Color(bgs[2]) } },
+    vertexShader: `attribute float top; varying float vTop, vR; varying vec3 vN, vV;
+      void main() { vTop = top; vR = length(position.xz); vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `uniform vec3 back; varying float vTop, vR; varying vec3 vN, vV;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.) n = -n;
+        float face = dot(n, v), surface = step(.0001, vTop);
+        float deep = mix(2. * vR * face, .28 + 1.9 * smoothstep(0., .55, vTop), surface);
+        vec3 c = back * exp(-${ABSORB} * deep) + vec3(.016, .0008, .0045);
+        float glow = pow(max(dot(n, normalize(vec3(.55, -.75, .35))), 0.), 3.) * (1. - surface); // lyset samler seg nede på skyggesiden
+        c += vec3(.085, .001, .012) * glow;
+        c += vec3(.05, .012, .02) * surface * pow(1. - face, 3.);
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` }));
+  wine.frustumCulled = false; glass.add(wine);
+  function pour(level, tx, tz) {
+    wine.visible = level > .03; if (!wine.visible) return;
+    const P = wineGeo.attributes.position; let n = 0;
+    for (let r = 0; r < wineRows; r++) for (let a = 0; a <= A; a++) {
+      const th = a / A * Math.PI * 2, cx = Math.cos(th), sz = Math.sin(th), rim = radius(level);
+      const surf = clamp(level + rim * (cx * tx + sz * tz), .02, 2.05), y = r < V ? surf * r / (V - 1) : mix(surf, level, (r - V + 1) / C);
+      const rad = (r < V ? radius(y) : radius(surf) * (1 - (r - V + 1) / C)) * .985;
+      P.setXYZ(n++, cx * rad, y + .012, sz * rad);
+    }
+    P.needsUpdate = true; wineGeo.computeVertexNormals();
+  }
+  world.add(glass); wine.castShadow = true;
+
+  /* ---------- Kort og mobiler ---------- */
+  const SUIT = {
+    h: new Path2D('M50 90C20 62 6 46 6 29 6 15 16 7 28 7c9 0 17 5 22 14C55 12 63 7 72 7c12 0 22 8 22 22 0 17-14 33-44 61z'),
+    d: new Path2D('M50 4L86 50 50 96 14 50z'),
+    s: new Path2D('M50 5C66 26 92 40 92 60c0 12-9 20-20 20-7 0-13-3-17-8 1 10 5 17 12 22H33c7-5 11-12 12-22-4 5-10 8-17 8C17 80 8 72 8 60 8 40 34 26 50 5z'),
+    c: new Path2D('M50 5a20 20 0 0 1 15 33 20 20 0 1 1-10 34c1 10 5 17 12 22H33c7-5 11-12 12-22a20 20 0 1 1-10-34A20 20 0 0 1 50 5z')
+  };
+  const suit = (c, s, x, y, k) => { c.save(); c.translate(x, y); c.scale(k / 100, k / 100); c.fill(SUIT[s]); c.restore() };
+  const card = (c, x, y, w, h, rank, s) => {
+    c.fillStyle = '#fff'; c.beginPath(); c.roundRect(x, y, w, h, w * .09); c.fill();
+    c.fillStyle = s === 'h' || s === 'd' ? '#D7261E' : '#15171C';
+    const corner = () => { c.font = `800 ${w * .27}px Anybody, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(rank, x + w * .17, y + w * .08, w * .27); suit(c, s, x + w * .085, y + w * .37, w * .17) };
+    corner(); c.save(); c.translate(2 * x + w, 2 * y + h); c.rotate(Math.PI); corner(); c.restore();
+    suit(c, s, x + w * .24, y + h / 2 - w * .26, w * .52);
+  };
+  const rr = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return s };
+  const face = (w, h, r) => { const g = new T.ShapeGeometry(rr(w, h, r), 10), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / w + .5, P.getY(i) / h + .5); return g };
+  const slab = (w, h, r, d, b) => { const g = new T.ExtrudeGeometry(rr(w - 2 * b, h - 2 * b, r - b), { depth: d - 2 * b, bevelSize: b, bevelThickness: b, bevelSegments: 4, curveSegments: 10 }); g.translate(0, 0, -d / 2 + b); return g };
+
+  const phones = new T.Group(); world.add(phones);
+  {
+    const body = slab(1.06, 2.16, .17, .11, .025), scr = face(.98, 2.08, .135), metal = new T.MeshPhysicalMaterial({ color: '#20242B', metalness: .85, roughness: .28, clearcoat: .6 });
+    [['7', 'h'], ['8', 'h'], ['9', 'h'], ['10', 'h'], ['J', 'h']].forEach(([r, s]) => {
+      const map = paint(512, 1088, (c, W, H) => {
+        c.fillStyle = '#12432F'; c.fillRect(0, 0, W, H); card(c, 36, 150, W - 72, (W - 72) * 1.5, r, s);
+        c.fillStyle = '#F7C548'; c.beginPath(); c.roundRect(36, H - 190, W - 72, 104, 52); c.fill();
+        c.fillStyle = '#10261C'; c.font = '800 44px Anybody, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Legg kortet', W / 2, H - 136);
+        c.fillStyle = '#000'; c.beginPath(); c.roundRect(W / 2 - 70, 34, 140, 40, 20); c.fill();
+      });
+      const g = new T.Group(), m = new T.Mesh(scr, new T.MeshPhysicalMaterial({ color: '#000', emissive: '#fff', emissiveMap: map, emissiveIntensity: .92, roughness: .16, envMapIntensity: .55 }));
+      m.position.z = .0565; g.add(new T.Mesh(body, metal), m); phones.add(g);
+    }); shade(phones);
+  }
+
+  const deck = new T.Group(), N = 26; world.add(deck);
+  {
+    const W = .92, H = 1.32, edge = slab(W, H, .075, .016, .003), f = face(W, H, .075), ranks = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'], paper = new T.MeshStandardMaterial({ color: '#F6F4EF', roughness: .6 });
+    const back = new T.MeshPhysicalMaterial({ roughness: .4, clearcoat: .4, map: paint(256, 368, (c, w, h) => {
+      c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#17357E'; c.beginPath(); c.roundRect(14, 14, w - 28, h - 28, 12); c.fill(); c.clip();
+      c.strokeStyle = '#fff'; c.lineWidth = 3; for (let i = -h; i < w + h; i += 26) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.moveTo(i, h); c.lineTo(i + h, 0); c.stroke() } }) });
+    for (let i = 0; i < N; i++) {
+      const g = new T.Group(), map = paint(256, 368, c => card(c, 0, 0, 256, 368, ranks[i % 13], 'hsdc'[(i + (i / 13 | 0)) % 4]));
+      const a = new T.Mesh(f, new T.MeshPhysicalMaterial({ map, roughness: .75, envMapIntensity: .6 })), b = new T.Mesh(f, back);
+      a.position.z = .0085; b.position.z = -.0085; b.rotation.y = Math.PI; g.add(new T.Mesh(edge, paper), a, b); deck.add(g);
+    } shade(deck);
+  }
+
+  /* ---------- Solstråler og briller ---------- */
+  const rays = new T.Group(), rayMat = new T.MeshPhysicalMaterial({ color: '#FFCB00', roughness: .32, clearcoat: 1, clearcoatRoughness: .06 }), rayGeo = new T.CapsuleGeometry(.105, .36, 8, 20);
+  for (let i = 0; i < 14; i++) { const g = new T.Group(); g.rotation.z = i / 14 * Math.PI * 2; g.add(new T.Mesh(rayGeo, rayMat)); rays.add(g) }
+  shade(rays); world.add(rays);
+  const specs = new T.Group(), arms = [];
+  {
+    const black = new T.MeshPhysicalMaterial({ color: '#0B0C10', roughness: .18, clearcoat: 1, clearcoatRoughness: .04, side: T.DoubleSide }), lensM = new T.MeshPhysicalMaterial({ roughness: .08, clearcoat: 1, side: T.DoubleSide, map: paint(256, 256, (c, w, h) => {
+      const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0A1020'); g.addColorStop(.55, '#25407A'); g.addColorStop(1, '#FF8A3C'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.moveTo(66, 0); c.lineTo(112, 0); c.lineTo(52, h); c.lineTo(6, h); c.fill(); c.beginPath(); c.moveTo(130, 0); c.lineTo(146, 0); c.lineTo(86, h); c.lineTo(70, h); c.fill() }) });
+    const lens = k => { const s = new T.Shape(); s.moveTo(-.5 * k, .34 * k); s.bezierCurveTo(-.2 * k, .42 * k, .3 * k, .42 * k, .52 * k, .32 * k); s.bezierCurveTo(.56 * k, -.05 * k, .4 * k, -.42 * k, .02 * k, -.42 * k); s.bezierCurveTo(-.36 * k, -.42 * k, -.5 * k, -.1 * k, -.5 * k, .34 * k); return s };
+    [-1, 1].forEach(d => {
+      const s = lens(1.12), hole = lens(.92); s.holes.push(hole);
+      const frame = new T.Mesh(new T.ExtrudeGeometry(s, { depth: .07, bevelSize: .03, bevelThickness: .03, bevelSegments: 5, curveSegments: 24 }), black), gl = new T.Mesh(new T.ShapeGeometry(lens(.96), 24), lensM), U = gl.geometry.attributes.uv;
+      for (let i = 0; i < U.count; i++) U.setXY(i, .5 + d * U.getX(i) * .95, U.getY(i) * 1.2 + .5);
+      gl.position.z = .055; const eye = new T.Group(); eye.add(frame, gl); eye.scale.x = d; eye.position.x = d * .68; eye.rotation.y = d * .1; specs.add(eye);
+      const hinge = new T.Group(), arm = new T.Mesh(new T.BoxGeometry(.07, .13, 1.7, 1, 1, 1), black); arm.position.z = -.85; hinge.add(arm); hinge.position.set(d * 1.27, .3, .02); hinge.userData.d = d; arms.push(hinge); specs.add(hinge);
+    });
+    const br = new T.Mesh(new T.TorusGeometry(.17, .05, 12, 24, Math.PI), black); br.position.set(0, .16, .05); specs.add(br);
+    shade(specs); world.add(specs);
+  }
+
+
+  /* ---------- DJ: solnedgang over fjellet, to spillere og en mikser ---------- */
+  const sky = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ depthWrite: false, uniforms: { sun: { value: new T.Vector3() } },
+    vertexShader: 'varying vec2 u;void main(){u=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `uniform vec3 sun; varying vec2 u;
+      void main() {
+        vec3 c = mix(vec3(1., .62, .40), vec3(.89, .36, .27), smoothstep(-.1, .5, u.y));
+        float d = length(vec2(u.x * sun.z, u.y - sun.x));
+        c += vec3(1., .55, .18) * exp(-d * 5.) * .75 * sun.y;
+        gl_FragColor = vec4(min(c, 1.), 1.);
+        #include <colorspace_fragment>
+      }` }));
+  sky.position.z = -34; scene.add(sky);
+  const mount = (() => {
+    const hash = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n) };
+    const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = seg(x, i, i + 1), b = seg(y, j, j + 1); return mix(mix(hash(i, j), hash(i + 1, j), a), mix(hash(i, j + 1), hash(i + 1, j + 1), a), b) };
+    const ridge = (x, y) => { let h = 0, a = .5, f = 1, w = 1; for (let o = 0; o < 6; o++) { let n = 1 - Math.abs(noise(x * f, y * f) * 2 - 1); n *= n * w; w = clamp(n * 1.6); h += n * a; a *= .5; f *= 2.07 } return h };
+    const g = new T.PlaneGeometry(52, 18, 220, 90); g.rotateX(-Math.PI / 2); g.translate(0, 0, -18);
+    const P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), z = P.getZ(i), t = (-9 - z) / 18, side = seg(Math.abs(x + 1), 1.5, 10);
+      P.setY(i, mix(-6.4, -2.7, seg(t, 0, .7)) + 5.6 * seg(t, .1, .72) * ridge(x * .13 + 7.3, z * .15 + 2.1) * (.4 + 1.05 * side) - 4 * seg(t, .84, 1) - (t < .005 ? 14 : 0));
+    }
+    g.computeVertexNormals();
+    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { dim: { value: new T.Vector3() } },
+      vertexShader: 'varying vec3 n,w;void main(){n=normal;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 n, w; uniform vec3 dim;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float v(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+        float grov(vec2 p) { return v(p) * .5 + v(p * 2.1) * .3 + v(p * 4.7) * .2; }
+        void main() {
+          vec2 q = vec2(w.x * 1.1 + w.y * .5, w.z * 1.1 - w.y * .9); float e = grov(q);
+          vec3 k = normalize(normalize(n) + vec3(e - grov(q + vec2(.12, 0.)), 0., e - grov(q + vec2(0., .12))) * 1.15); float far = clamp((-9. - w.z) / 14., 0., 1.);
+          float lit = smoothstep(.18, .86, dot(k, normalize(vec3(.8, .38, .3)))), steep = smoothstep(.66, .5, k.y + (e - .5) * .35);
+          vec3 snow = mix(vec3(.20, .095, .27), vec3(1., .47, .36), lit) + vec3(.0, .16, .14) * lit * lit, rock = mix(vec3(.045, .018, .06), vec3(.27, .08, .09), lit);
+          vec3 c = mix(snow, rock, steep * .85);
+          c = mix(vec3(.031, .006, .028), c, smoothstep(dim.x, dim.y, gl_FragCoord.y / dim.z));
+          c = mix(c, vec3(.95, .42, .30), .22 * far * far);
+          gl_FragColor = vec4(c, 1.);
+          #include <colorspace_fragment>
+        }` }));
+    scene.add(m); return m;
+  })();
+
+  const rig = new T.Group(), jogs = [], waves = []; world.add(rig);
+  const shell = new T.MeshPhysicalMaterial({ color: '#F4F2F0', roughness: .34, clearcoat: .7, clearcoatRoughness: .15 }), ink = new T.MeshPhysicalMaterial({ color: '#17151C', roughness: .38, clearcoat: .5 }), steel = new T.MeshStandardMaterial({ color: '#C9C9D2', metalness: 1, roughness: .24 });
+  const lamp = c => new T.MeshBasicMaterial({ color: c, toneMapped: false }), glow = [];
+  const put = (o, x, y, z, to) => { o.position.set(x, y, z); to.add(o); return o };
+  const puck = (rad, d, m, seg = 40) => { const c = new T.Mesh(new T.CylinderGeometry(rad, rad * 1.04, d, seg), m); c.rotation.x = Math.PI / 2; return c };
+  const lightUp = (o, at) => { o.material = o.material.clone(); glow.push({ m: o.material, c: o.material.color.clone(), at }); return o };
+  const HOT = ['#FF3D7F', '#FF9F1C', '#FFE14D', '#3DDC84', '#2EC4F1', '#5B7BFF', '#FF6BCB', '#FFFFFF'];
+  function player(side) {
+    const g = new T.Group(), D = .34, top = D / 2; g.add(new T.Mesh(slab(1.5, 2.1, .1, D, .035), shell));
+    // Skjermen er vippet opp mot deg, med bølgeformen til låta
+    const scr = put(new T.Group(), 0, .72, top + .09, g); scr.rotation.x = .3;
+    scr.add(new T.Mesh(slab(1.3, .56, .05, .1, .02), ink));
+    const map = paint(1024, 400, (c, w, h) => {
+      c.fillStyle = '#0B0A12'; c.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 8) { const b = x % 128 / 128, a = (1 - b) ** 2 * .8 + .12 + .16 * Math.abs(Math.sin(x * .37) * Math.sin(x * .11)); c.fillStyle = b < .16 ? '#FF3D7F' : b < .5 ? '#FF9F6B' : '#7C8CFF'; c.fillRect(x, h / 2 - a * h * .44, 5, a * h * .88) }
+    });
+    map.wrapS = T.RepeatWrapping; map.repeat.x = .6; map.offset.x = side * .2; waves.push(map);
+    put(lightUp(new T.Mesh(new T.PlaneGeometry(1.2, .46), new T.MeshBasicMaterial({ map, toneMapped: false })), .1), 0, 0, .052, scr);
+    put(new T.Mesh(new T.PlaneGeometry(.012, .46), lamp('#FFFFFF')), 0, 0, .056, scr);
+    HOT.forEach((c, i) => put(lightUp(new T.Mesh(slab(.125, .075, .015, .04, .008), lamp(c)), .2 + i * .06), -.56 + i * .16, .345, top + .015, g));
+    // Jogghjulet
+    put(puck(.6, .06, ink, 64), 0, -.32, top + .02, g);
+    const jog = put(new T.Group(), 0, -.32, top + .07, g); jogs.push(jog);
+    jog.add(puck(.555, .1, steel, 64)); put(puck(.45, .02, ink, 64), 0, 0, .055, jog);
+    const dimple = new T.InstancedMesh(new T.SphereGeometry(.026, 10, 8), ink, 28), M = new T.Matrix4();
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; dimple.setMatrixAt(i, M.makeTranslation(Math.cos(a) * .505, Math.sin(a) * .505, .048)) } jog.add(dimple);
+    const label = paint(512, 512, (c, w) => { const o = w / 2; c.fillStyle = side < 0 ? '#FF3D7F' : '#FFCB00'; c.beginPath(); c.arc(o, o, o, 0, 7); c.fill(); c.fillStyle = '#17151C'; c.beginPath(); c.arc(o, o, 26, 0, 7); c.fill(); c.fillRect(o - 8, 6, 16, 92); c.font = '900 extra-expanded 88px Anybody, sans-serif'; c.textAlign = 'center'; c.fillText('JEPPE', o, o + 130, 400) });
+    put(lightUp(new T.Mesh(new T.CircleGeometry(.24, 48), new T.MeshBasicMaterial({ map: label, toneMapped: false })), .3), 0, 0, .068, jog);
+    const ring = lightUp(new T.Mesh(new T.TorusGeometry(.345, .012, 8, 64), lamp(side < 0 ? '#FF3D7F' : '#FFCB00')), .35); put(ring, 0, 0, .066, jog);
+    // Cue, play og tempo
+    [['#FF9F1C', -.7], ['#3DDC84', -.92]].forEach(([c, y], i) => { put(puck(.085, .05, ink), -.6, y, top + .02, g); put(lightUp(new T.Mesh(new T.TorusGeometry(.082, .014, 8, 40), lamp(c)), .5 + i * .1), -.6, y, top + .045, g) });
+    put(new T.Mesh(slab(.035, .8, .015, .02, .004), ink), .655, -.5, top + .005, g); put(new T.Mesh(slab(.13, .09, .02, .09, .02), ink), .655, -.42 + side * .07, top + .04, g);
+    return g;
+  }
+  const left = player(-1), right = player(1), mixer = new T.Group(); rig.add(left, right, mixer); mixer.rotation.z = Math.PI;
+  const leds = new T.InstancedMesh(new T.BoxGeometry(.07, .034, .02), new T.MeshBasicMaterial({ toneMapped: false }), 40), LED = [new T.Color('#3DDC84'), new T.Color('#FFCB00'), new T.Color('#FF3D3D'), new T.Color('#2A2830')];
+  {
+    const M = new T.Matrix4(), caps = new T.InstancedMesh(new T.CylinderGeometry(.052, .062, .1, 24).rotateX(Math.PI / 2), ink, 16), marks = new T.InstancedMesh(new T.BoxGeometry(.012, .05, .012), lamp('#FFFFFF'), 16);
+    mixer.add(new T.Mesh(slab(1.24, 2.1, .1, .4, .035), shell), leds, caps, marks);
+    for (let c = 0; c < 4; c++) {
+      const x = -.42 + c * .28;
+      for (let k = 0; k < 4; k++) { const n = c * 4 + k, a = (hashN(n) - .5) * 3.6, y = .88 - k * .19; caps.setMatrixAt(n, M.makeTranslation(x - .03, y, .245)); marks.setMatrixAt(n, M.makeRotationZ(a).setPosition(x - .03 - Math.sin(a) * .026, y + Math.cos(a) * .026, .297)) }
+      for (let k = 0; k < 10; k++) leds.setMatrixAt(c * 10 + k, M.makeTranslation(x + .085, .24 + k * .06 - .02, .205));
+      put(new T.Mesh(slab(.03, .62, .014, .02, .004), ink), x, -.32, .205, mixer); put(new T.Mesh(slab(.14, .1, .02, .1, .02), c % 3 ? shell : ink), x, -.44 + [.34, .2, .28, .02][c], .25, mixer);
+    }
+    put(new T.Mesh(slab(.62, .03, .014, .02, .004), ink), 0, -.86, .205, mixer); put(new T.Mesh(slab(.09, .16, .02, .1, .02), ink), -.08, -.86, .25, mixer);
+  }
+  function hashN(n) { const v = Math.sin(n * 91.7 + 3.1) * 43758.5; return v - Math.floor(v) }
+  shade(rig); leds.castShadow = false;
+
+  /* DJ Jeppe: lyse krøller, hvit singlet, hodetelefoner, klokke, én finger i været */
+  const me = new T.Group(), head = new T.Group(), Yup = new T.Vector3(0, 1, 0); world.add(me);
+  const hud = new T.MeshPhysicalMaterial({ color: '#BD8060', roughness: .5, clearcoat: .3, clearcoatRoughness: .35 });
+  const blob = (rx, ry, rz, m, seg = 24) => { const b = new T.Mesh(new T.SphereGeometry(1, seg, seg * .75), m); b.scale.set(rx, ry, rz); return b };
+  const lathe = (pts, seg = 28) => new T.LatheGeometry(new T.SplineCurve(pts.map(([a, b]) => new T.Vector2(a, b))).getPoints(pts.length * 6).map(v => (v.x = Math.max(0, v.x), v)), seg);
+  { // Kroppen: singleten er en egen farge på samme form, med ribber og kant
+    const g = lathe([[.01, -1.02], [.5, -1], [.55, -.9], [.6, -.72], [.69, -.42], [.66, -.18], [.47, -.03], [.27, .05], [.2, .15], [.185, .3], [.18, .45]], 72);
+    g.scale(1, 1, .62); g.computeVertexNormals();
+    const m = hud.clone();
+    m.onBeforeCompile = o => {
+      o.vertexShader = 'varying vec3 vBody;\n' + o.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
+      o.fragmentShader = 'varying vec3 vBody;\n' + o.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float ax = abs(vBody.x), hals = -.2 + pow(ax / .27, 3.) * .34 - vBody.y, arm = .43 + .3 * smoothstep(-.2, -.66, vBody.y) - ax, kant = min(hals, arm);
+        float stoff = smoothstep(-.004, .004, kant), ang = atan(vBody.x, vBody.z * 1.6);
+        float ribbe = mix(sin(ang * 110.), 0., smoothstep(.05, .042, kant));
+        diffuseColor.rgb = mix(diffuseColor.rgb * mix(1., .8, smoothstep(-.03, 0., kant)), vec3(.93, .91, .87) * (.93 + .07 * ribbe) * mix(1., .86, smoothstep(.052, .046, kant) * smoothstep(.038, .044, kant)), stoff);
+        normal = normalize(normal + stoff * ribbe * .12 * vec3(cos(ang), 0., -sin(ang)));`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = .6;');
+    };
+    me.add(new T.Mesh(g, m));
+  }
+  { // Hodet
+    const g = new T.SphereGeometry(1, 56, 44), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const low = seg(-y, .1, 1), front = clamp(z);
+      x *= .365 * (1 - .22 * low ** 1.5 + .11 * seg(-y, .3, .72) * (1 - seg(-y, .82, 1))) * (1 - .04 * front); z *= (z > 0 ? .37 : .4) * (1 - .1 * low); y = y < 0 ? -.52 * Math.abs(y) ** .92 : y * .46;
+      if (front > 0) { z += .05 * low * front; x *= 1 + .05 * seg(y, -.3, -.12) * seg(-y, -.02, .12) }
+      P.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals(); head.add(new T.Mesh(g, hud)); head.position.set(0, .7, .05); me.add(head);
+    const lip = new T.MeshPhysicalMaterial({ color: '#A9564A', roughness: .4, clearcoat: .4 }), brow = new T.MeshStandardMaterial({ color: '#8C6538', roughness: .8 }), white = new T.MeshPhysicalMaterial({ color: '#F6F1EC', roughness: .2, clearcoat: 1 });
+    const tube = (pts, rad, m, n = 24) => new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v => new T.Vector3(...v))), n, rad, 10), m);
+    put(blob(.05, .1, .055, hud), 0, -.04, .358, head).rotation.x = -.22; put(blob(.068, .044, .055, hud), 0, -.115, .385, head);
+    head.add(tube([[-.11, -.246, .325], [-.05, -.258, .362], [.03, -.257, .364], [.125, -.222, .322]], .013, lip), tube([[-.075, -.262, .345], [0, -.279, .362], [.075, -.26, .345]], .018, lip));
+    for (const k of [-1, 1]) {
+      put(blob(.062, .036, .03, white), k * .142, .035, .318, head); put(blob(.027, .03, .012, new T.MeshPhysicalMaterial({ color: '#4C8FC4', roughness: .1, clearcoat: 1 })), k * .138, .034, .343, head); put(blob(.013, .015, .008, brow.clone()), k * .138, .034, .353, head).material.color.set('#15131A');
+      put(blob(.068, .03, .034, hud), k * .142, .062, .32, head).rotation.z = k * -.1; put(blob(.06, .016, .028, hud), k * .142, .004, .32, head);
+      head.add(tube([[k * .075, .062, .345], [k * .142, .082, .345], [k * .21, .05, .3]], .013, hud), tube([[k * .065, .112, .36], [k * .145, .134, .343], [k * .228, .104, .28]], .0145, brow));
+      put(blob(.045, .09, .06, hud), k * .37, -.02, .0, head);
+    }
+    // Håret: tynne, krøllete lokker som starter i hodebunnen, lengst på toppen og i luggen
+    const lock = new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => { const t = i / 12, a = t * 8.5; return new T.Vector3(Math.sin(a) * .046 * t ** .5, t * .17, (1 - Math.cos(a)) * .04 * t ** .5) })), 15, .02, 5);
+    { const P = lock.attributes.position, c = new T.Vector3(), path = lock.parameters.path; for (let i = 0; i < P.count; i++) { const t = Math.floor(i / 6) / 15, k = 1 - .5 * t ** 3; path.getPointAt(t, c); P.setXYZ(i, c.x + (P.getX(i) - c.x) * k, c.y + (P.getY(i) - c.y) * k, c.z + (P.getZ(i) - c.z) * k) } }
+    const N = 560, curls = new T.InstancedMesh(lock, new T.MeshPhysicalMaterial({ color: '#fff', roughness: .5, clearcoat: .2, clearcoatRoughness: .4 }), N);
+    const o = new T.Object3D(), c = new T.Color(), light = new T.Color('#F2D79C'), dark = new T.Color('#96692F'), dir = new T.Vector3(), roll = new T.Quaternion(); let n = 0;
+    for (let i = 0; i < 1000 && n < N; i++) {
+      const y = 1 - (i + .5) / 1000 * 1.45, a = i * 2.39996, q = Math.sqrt(1 - y * y), x = Math.cos(a) * q, z = Math.sin(a) * q, side = Math.abs(x);
+      if (y < mix(-.4, .5, seg(z, -.2, .62)) - (side > .75 && z > 0 && z < .45 ? .22 : 0)) continue;
+      const topp = seg(y, .15, .8), jit = k => (hashN(i * 3 + k) - .5);
+      o.position.set(x * .355, y * .445 + .015, z * .375);
+      dir.set(x * .75 + jit(1) * 1.2, y * mix(-.2, .75, topp) + mix(-.5, .1, topp) + jit(2) * .7, z * .8 + .35 * topp + jit(3) * 1.1).normalize();
+      o.quaternion.setFromUnitVectors(Yup, dir).multiply(roll.setFromAxisAngle(Yup, hashN(i + 9) * 6.3));
+      const lang = mix(.5, 1.15, topp) * (.75 + hashN(i + 4) * .5); o.scale.set(mix(.85, 1.25, topp), lang, mix(.85, 1.25, topp)); o.updateMatrix();
+      curls.setMatrixAt(n, o.matrix); curls.setColorAt(n++, c.copy(dark).lerp(light, clamp(topp * .55 + hashN(i + 5) * .65 - .05)));
+    }
+    curls.count = n; head.add(curls);
+    const cap = blob(.383, .47, .4, new T.MeshStandardMaterial({ color: '#9A6E33', roughness: .9 }), 36); cap.geometry = new T.SphereGeometry(1, 36, 16, 0, Math.PI * 2, 0, 1.16); put(cap, 0, .025, -.028, head).rotation.x = -.3;
+    // Hodetelefoner
+    const band = new T.Mesh(new T.TorusGeometry(.485, .026, 12, 48, Math.PI), ink); band.scale.set(.93, 1.3, 1.7); put(band, 0, 0, -.02, head);
+    for (const k of [-1, 1]) { const cup = put(new T.Mesh(new T.CylinderGeometry(.135, .15, .1, 36).rotateZ(Math.PI / 2), ink), k * .435, -.03, 0, head); put(new T.Mesh(new T.TorusGeometry(.085, .01, 8, 32).rotateY(Math.PI / 2), steel), k * .053, 0, 0, cup) }
+    me.add(tube([[.44, .6, .08], [.42, .25, .34], [.3, -.1, .47], [.34, -.45, .47], [.42, -.9, .4]], .013, ink, 40));
+  }
+  // Armene: skulder og hånd bestemmer hvor albuen må være
+  const L1 = .64, L2 = .6, upperGeo = lathe([[.01, -.17], [.15, -.12], [.195, .03], [.172, .22], [.15, .4], [.122, .58], [.1, .7], [.01, .74]]), foreGeo = lathe([[.01, -.12], [.1, -.08], [.132, .08], [.128, .22], [.09, .45], [.072, .6], [.01, .66]]);
+  const finger = (len, rad, x, y, z, rx, rz, to) => { const f = new T.Mesh(new T.CapsuleGeometry(rad, len, 5, 12).translate(0, len / 2, 0), hud); put(f, x, y, z, to).rotation.set(rx, 0, rz); return f };
+  const arm = k => {
+    const upper = new T.Mesh(upperGeo, hud), fore = new T.Mesh(foreGeo, hud), hand = new T.Group(); me.add(upper, fore); put(hand, 0, L2 + .02, 0, fore);
+    put(blob(.088, .11, .05, hud), 0, .07, 0, hand); return { upper, fore, hand, S: new T.Vector3(k * .64, -.17, 0), H: new T.Vector3(), E: new T.Vector3() };
+  };
+  const reach = (a, pole) => {
+    const u = a.H.clone().sub(a.S), d = Math.min(u.length(), L1 + L2 - .002); u.normalize();
+    const x = (L1 * L1 - L2 * L2 + d * d) / (2 * d), v = pole.clone().addScaledVector(u, -pole.dot(u)).normalize();
+    a.E.copy(a.S).addScaledVector(u, x).addScaledVector(v, Math.sqrt(Math.max(0, L1 * L1 - x * x)));
+    a.upper.position.copy(a.S); a.upper.quaternion.setFromUnitVectors(Yup, a.E.clone().sub(a.S).normalize());
+    a.fore.position.copy(a.E); a.fore.quaternion.setFromUnitVectors(Yup, a.S.clone().addScaledVector(u, d).sub(a.E).normalize());
+  };
+  const mixArm = arm(-1), popArm = arm(1);
+  for (let i = 0; i < 4; i++) finger([.13, .15, .14, .1][i], .026, -.06 + i * .04, .15, .01, .55, (1.5 - i) * .09, mixArm.hand); finger(.11, .029, .085, .06, .03, .5, -.6, mixArm.hand);
+  finger(.24, .029, -.055, .15, 0, 0, .04, popArm.hand); for (let i = 1; i < 4; i++) { finger(.07, .03, -.055 + i * .042, .15, .015, 1.25, 0, popArm.hand); finger(.06, .028, -.055 + i * .042, .145, .1, 2.9, 0, popArm.hand) } finger(.1, .031, -.07, .05, .05, .3, -.75, popArm.hand);
+  put(new T.Mesh(new T.TorusGeometry(.034, .009, 8, 24).rotateX(1.25 + Math.PI / 2), new T.MeshStandardMaterial({ color: '#E9BE5A', metalness: 1, roughness: .2 })), .029, .157, .045, popArm.hand);
+  const watch = new T.Mesh(new T.CylinderGeometry(.088, .096, .085, 32), ink); watch.position.y = .5; popArm.fore.add(watch); put(new T.Mesh(slab(.1, .1, .02, .03, .008), ink), 0, .5, .095, popArm.fore);
+  popArm.hand.rotation.y = .35; shade(me);
+  const poleL = new T.Vector3(-1, -.35, -.2), poleR = new T.Vector3(.75, -1, .1);
+
+  /* ---------- Sideflatene og titlene ligger i scenen, så gjenstandene kaster skygge på dem og glasset bryter dem ----------
+     Tittelen er tett (ikke gjennomsiktig): bare tette flater er synlige gjennom glasset. */
+  const flat = new T.PlaneGeometry(1, 1);
+  const sheets = pages.map((s, i) => { const m = new T.Mesh(flat, new T.MeshBasicMaterial({ color: bgs[i], toneMapped: false })); m.position.z = -2.25; scene.add(m); return m });
+  const titles = pages.map((s, i) => {
+    const m = new T.Mesh(flat, new T.ShaderMaterial({ toneMapped: false, uniforms: { map: { value: null }, a: { value: new T.Color(bgs[i]) }, b: { value: new T.Color(inks[i]) } },
+      vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'uniform sampler2D map;uniform vec3 a,b;varying vec2 u;void main(){gl_FragColor=' + (i === LAST ? 'vec4(b,texture2D(map,u).r)' : 'vec4(mix(a,b,texture2D(map,u).r),1.)') + ';\n#include <colorspace_fragment>\n}', transparent: i === LAST }));
+    m.position.z = -2.2; m.userData.h2 = s.querySelector('h1,h2'); scene.add(m); return m });
+  titles[LAST].renderOrder = 1;
+  let W, H, px, narrow, spots, dot, lift0 = 0;
+  let coarse = false;
+  function resize() {
+    W = innerWidth; H = document.getElementById('scene').clientHeight;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.4 : 2)); renderer.setSize(W, H, false);
+    cam.aspect = W / H; cam.updateProjectionMatrix();
+    const tan = Math.tan(Math.PI / 12), viewW = 24 * tan * cam.aspect; px = 2 * 14.2 * tan / H;
+    narrow = cam.aspect < .9;
+    // På høye skjermer får gjenstanden plassen mellom tittelen og teksten, ellers midten av skjermen.
+    spots = pages.map((s, i) => {
+      if (!narrow) return { y: -.02, k: clamp(viewW / 4.35, .5, 1.08) };
+      const h = s.querySelector('h1,h2'), a = h.offsetTop + h.offsetHeight, b = s.querySelector('.foot').offsetTop, u = 24 * tan / H;
+      const k = Math.min(viewW / 4.35, (b - a) * u / [3.4, 3.4, 3.7, 3.2, 3.7, 4.2, 4.7][i], 1.08);
+      return { y: (H / 2 - (a + b) / 2) * u + (i === LAST ? .2 * k : 0), k };
+    });
+    spots[0] = spots[1];
+    titles.forEach((m, i) => {
+      const el = m.userData.h2, size = parseFloat(getComputedStyle(el).fontSize), w = el.offsetWidth, h = Math.ceil(size * 1.3), k = Math.min(2, devicePixelRatio);
+      m.material.uniforms.map.value?.dispose();
+      const map = paint(w * k, h * k, c => { c.scale(k, k); c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = `900 ${pages[i].style.getPropertyValue('--s').trim() || 'extra-expanded'} ${size}px Anybody, sans-serif`; if ('letterSpacing' in c) c.letterSpacing = -.03 * size + 'px'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        if (i) return c.fillText(el.textContent, w / 2, h / 2, w);
+        // I «raggan.no» er den gule ballen punktumet
+        const [a, b] = el.textContent.split('.'), wa = c.measureText(a).width, gap = size * .4, x = (w - wa - gap - c.measureText(b).width) / 2, rad = size * .165;
+        c.textAlign = 'left'; c.fillText(a, x, h / 2); c.fillText(b, x + wa + gap, h / 2);
+        dot = { x: x + wa + gap * .47 - w / 2, y: -(c.measureText('n').actualBoundingBoxDescent - rad), r: rad } });
+      map.colorSpace = T.NoColorSpace; m.material.uniforms.map.value = map; m.scale.set(w * px, h * px, 1); m.userData.y = pages[0].offsetHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
+    });
+    mount.scale.x = narrow ? .55 : 1; // På høye skjermer skal fjellet være mørkt fra teksten og ned
+    const text = 1 - feet[LAST].offsetTop / H; lift0 = narrow ? Math.max(0, text - .35) * 17 : 0;
+    mount.material.uniforms.dim.value.set(narrow ? text - .02 : .12, narrow ? text + .22 : .46, renderer.domElement.height); sky.scale.set(24.8 * cam.aspect * 1.05, 24.8, 1);
+    sheets.forEach(m => m.scale.set(W * px * 1.1, (pages[0].offsetHeight + 3) * px, 1));
+    dirty = true;
+  }
+
+  /* ---------- Scenen som funksjon av p ---------- */
+  const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60;
+  let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
+  function pose(p) {
+    const pageH = pages[0].offsetHeight;
+    titles.forEach((m, i) => { const d = p + 1 - i; m.position.y = (m.userData.y + d * pageH) * px; m.visible = Math.abs(d) < 1;
+      sheets[i].position.y = d * pageH * px; sheets[i].visible = m.visible && i < LAST });
+    const n = clamp(Math.floor(p + 1), 0, LAST - 1), f = seg(p + 1 - n, .2, .8), K = mix(spots[n].k, spots[n + 1].k, f), Y = mix(spots[n].y, spots[n + 1].y, f) + (narrow ? .1 : 0);
+    const TAN = Math.tan(Math.PI / 12), U = 24 * TAN, dj = p - 4;
+    world.scale.setScalar(K); world.position.y = Y;
+    // Legg ballen på et punkt på skjermen (x, y og radius i skjermhøyder), uansett dybde
+    const place = (x, y, rad, z = 0) => { const u = (24 - 2 * z) * TAN; ball.position.set(x * u / K, (y * u - Y) / K, z / K); ball.scale.setScalar(rad * u / R / K) };
+
+    // Gul bolle: åpen i ro, lukker seg til en ball, blir rød og faller i glasset
+    const openA = seg(p, -.46, -.05) * (1 - seg(p, .06, .4)), sunIn = seg(p, 3.45, 3.75), uv = seg(p, 3.6, 3.97) * (1 - seg(dj, .02, .24));
+    ball.visible = p < .84 || (p > 1.3 && p < 1.64) || p > 3.45;
+    const toRed = seg(p, .34, .5), fall = clamp((p - .62) / .2), drop = fall * fall;
+    lid.morphTargetInfluences[0] = p < 1 ? seg(p, .47, .61) : 0;
+    lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1;
+    if (p < 0) { // Punktumet i raggan.no løsner, vokser og blir til bollen
+      const t = seg(p, -.95, -.38), b = 1 - intro, hop = Math.abs(Math.cos(intro ** 1.6 * Math.PI * 2.5)) * b ** 1.4;
+      const y0 = (titles[0].userData.y + dot.y) / H;
+      place(mix(dot.x / H, 0, t), mix(y0, Y / U, t) + hop * (.5 - y0 + .1) + Math.sin(t * Math.PI) * .1, mix(dot.r / H, R * K / U, t));
+      ball.position.y -= .5 * openA; ball.rotation.set(openA * .42, 0, (1 - t) * 5 + b * 4);
+      lack.color.copy(yellow); wet.value = 0; lack.roughness = .32;
+    } else if (p < 1) {
+      ball.position.set(0, mix(mix(0, -.5, openA), 1.5, seg(p, .36, .54)) - drop * 1.95, 0);
+      ball.scale.setScalar(mix(1, .36, seg(p, .34, .52)) * (1 - seg(p, .76, .84)) + .0001);
+      ball.rotation.set(openA * .42, seg(p, .1, .6) * Math.PI * 2, 0);
+      lack.color.copy(yellow).lerp(red, toRed); wet.value = toRed; lack.roughness = mix(.32, .06, toRed);
+    } else if (p < 2) {
+      const up = seg(p, 1.3, 1.5), out = seg(p, 1.5, 1.64);
+      ball.position.set(0, mix(-.4, 0, up), 0); ball.scale.set(mix(.1, .6, up) * (1 - out) + .0001, mix(.1, .6, up) * (1 + out * .6), mix(.1, .6, up) * (1 - out) + .0001);
+      ball.rotation.set(0, up * 4, 0); lack.color.copy(red).lerp(felt, seg(p, 1.4, 1.55)); wet.value = 1 - seg(p, 1.4, 1.55); lack.roughness = mix(.32, .06, wet.value);
+    } else {
+      lack.color.copy(yellow); wet.value = 0; lack.roughness = .32; ball.position.set(0, mix(-1.6, -.12, sunIn), 0); ball.scale.setScalar(sunIn * .98 + .0001); ball.rotation.set(.12, mix(-3, 0, sunIn), 0);
+    }
+    lid.position.set(openA * 1.1, openA * 4.6, -openA * 1.2); lid.rotation.set(Math.PI + openA * 1.1, 0, openA * -.9); lid.visible = openA < .97;
+    slips.visible = openA > .01;
+    if (slips.visible) slips.children.forEach(m => {
+      const u = m.userData, t = seg(openA, u.late * .6, .7 + u.late), arc = Math.sin(t * Math.PI) * .9, w = narrow ? .72 : 1;
+      m.position.set(mix(u.from.x, u.to.x * w, t), mix(u.from.y, u.to.y, t) + arc, mix(u.from.z, u.to.z, t));
+      m.rotation.set(mix(u.r0[0], u.r1[0], t) + (1 - t) * u.spin, mix(u.r0[1], u.r1[1], t), mix(u.r0[2], u.r1[2], t));
+    });
+
+    // Vinprofil: glasset stiger opp, ballen blir til vin, glasset tømmes igjen
+    const gIn = seg(p, .36, .6), gOut = seg(p, 1.22, 1.5); glass.visible = gIn > 0 && gOut < 1;
+    if (glass.visible) {
+      glass.position.set(0, mix(-6, -.5, gIn) - gOut * 6, 0); glass.rotation.set(.2, 0, Math.sin(clamp((p - .7) / .5) * Math.PI * 2) * .1 + gOut * .5);
+      const wave = Math.sin(clamp((p - .74) / .26) * Math.PI * 5) * (1 - seg(p, .74, 1)) * .32;
+      pour(1.12 * seg(p, .74, .95) * (1 - seg(p, 1.08, 1.36)), wave - mx * .12 + slosh, wave * .5 - my * .08);
+    }
+
+    // Uten kortstokk: bunken med mobiler brer seg ut som en hånd, og snur seg
+    phones.visible = p > 1.52 && p < 2.5;
+    if (phones.visible) {
+      const o = seg(p, 1.64, 1.95) * (1 - seg(p, 2.05, 2.32)), s = seg(p, 1.52, 1.68);
+      phones.scale.setScalar(s + .0001); phones.position.y = -.1 - o * .12; phones.rotation.set(0, mix(-2.6, 0, s) + seg(p, 2.3, 2.5) * Math.PI / 2, 0);
+      phones.children.forEach((g, i) => { const a = -(i - 2) * .33 * o * (narrow ? .8 : 1), L = 2.1; g.position.set(-Math.sin(a) * L, Math.cos(a) * L - L, (i - 2) * .125); g.rotation.z = a });
+    }
+
+    // Poengark: kortstokken åpner seg til en hel rosett
+    deck.visible = p > 2.5 && p < 3.56;
+    if (deck.visible) {
+      const o = seg(p, 2.62, 2.96) * (1 - seg(p, 3.05, 3.34)), out = seg(p, 3.34, 3.56);
+      deck.scale.setScalar(mix(1.55, 1, o) * (1 - out) + .0001); deck.position.y = -.12;
+      deck.rotation.set(-.32 * o, mix(-Math.PI / 2, 0, seg(p, 2.5, 2.68)) + out * Math.PI, (p - 3) * -1.4 * o);
+      deck.children.forEach((g, i) => { const a = -i / N * Math.PI * 2 * o, r = 1.02 * o; g.position.set(-Math.sin(a) * r, Math.cos(a) * r, (i - N / 2) * .02); g.rotation.z = a });
+    }
+
+    // UV-indeks: ballen er sola, strålene spretter ut og brillene felles ut og lander
+    rays.visible = p > 3.5 && dj < .4; specs.visible = p > 3.5 && (dj < .4 || dj > .68);
+    if (specs.parent !== (dj > .5 ? head : world)) (dj > .5 ? head : world).add(specs);
+    specs.scale.setScalar(1);
+    if (p > 3.5) {
+      rays.position.set(0, -.12, -.25); rays.rotation.z = (1 - uv) * 1.6;
+      rays.children.forEach((g, i) => { const t = seg(uv, i / 14 * .4, .6 + i / 14 * .4), m = g.children[0]; m.position.y = mix(.9, 1.74, t); m.scale.setScalar(t + .0001) });
+      const land = seg(p, 3.62, 3.96) * (1 - seg(dj, .02, .36)); specs.position.set(0, mix(4.6, .14, land), 1.24); specs.rotation.set((1 - land) * -.7, (1 - land) * .6, 0);
+      arms.forEach(h => h.rotation.y = -h.userData.d * (1 - seg(p, 3.62, 3.86)) * 1.45);
+      if (dj > .5) { const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .42, (1 - on) * 1.2, 0) } // solas briller lander på Jeppe og skyves opp i håret
+    }
+    // DJ: sola synker, UV-siden løftes som et sceneteppe, og fjellet og utstyret kommer opp
+    sky.visible = mount.visible = dj > 0; rig.visible = dj > .42;
+    wall.material.opacity = .2 * seg(p, -.96, -.6) * (1 - seg(dj, .2, .42)); sun.color.set('#FFFFFF').lerp(dusk, seg(dj, .3, .8));
+    if (dj > 0) {
+      const size = narrow ? .125 : .16, s0 = (Y - .12 * K) / U, r0 = .98 * R * K / U, rise = seg(dj, .46, .95), down = seg(dj, 0, .4), beat = calm.matches ? 0 : Math.max(0, 1 - clock * BPS % 1 * 2.2);
+      const y = dj < .44 ? mix(s0, -.27, down) : mix(-.27, (Y + .5 * K) / U, rise), rad = dj < .44 ? mix(r0, .1, down) : mix(.1, size, rise);
+      place(0, y, rad, dj < .44 ? 0 : -29);
+      rays.position.copy(ball.position); rays.position.z -= .13; rays.scale.setScalar(ball.scale.x / .98);
+      lack.color.copy(yellow).lerp(ember, seg(dj, .2, .7)); lack.emissive.copy(ember).multiplyScalar(seg(dj, .3, .8) * .85); lack.envMapIntensity = lack.clearcoat = 1 - .85 * seg(dj, .4, .8);
+      sky.material.uniforms.sun.value.set(y, seg(dj, .3, .9) * (1 + beat * .12), cam.aspect * 1.05);
+      mount.position.y = mix(-9, lift0, seg(dj, .3, .92));
+      const up = seg(dj, .45, .78), open = seg(dj, .66, .97), on = seg(dj, .78, 1) * 1.2;
+      rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .86 : .92); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
+      [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.46 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
+      jogs.forEach((g, i) => g.rotation.z = -(clock * 3.4 + dj * 7) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * .24 + dj + i * .37);
+      glow.forEach(g => g.m.color.copy(g.c).multiplyScalar(mix(.12, 1, seg(on, g.at, g.at + .2))));
+      for (let c = 0; c < 4; c++) { const v = on > .5 ? 2 + (c < 2 ? 5 : 3.4) * beat + 2.4 * Math.abs(Math.sin(clock * (5 + c * 1.7) + c)) : 0; for (let k = 0; k < 10; k++) leds.setColorAt(c * 10 + k, LED[k >= v ? 3 : k > 7 ? 2 : k > 5 ? 1 : 0]) }
+      leds.instanceColor.needsUpdate = true;
+      const come = seg(dj, .6, .9), lift = seg(dj, .76, .99), sway2 = calm.matches ? 0 : Math.sin(clock * BPS * Math.PI);
+      me.visible = come > 0; me.position.set(sway2 * .02, mix(-1.55, .3, come) - beat * .035, -.78); me.scale.setScalar(mix(.6, 1.04, come)); me.rotation.set(.04, sway2 * .05, sway2 * -.012);
+      head.rotation.set(.1 + beat * .09 + my * .15, -.16 + sway2 * .06 + mx * .4, .05 + sway2 * .03);
+      mixArm.H.set(-.3 + sway2 * .03, -.93 + beat * .02, .86); reach(mixArm, poleL);
+      popArm.H.set(mix(.45, 1.06, lift), mix(-.8, .1, lift) + beat * .07 * lift, mix(.5, .3, lift)); reach(popArm, poleR);
+    } else { rays.scale.setScalar(1); me.visible = false }
+    const sway = seg(p, -.6, 0) * (1 - seg(dj, 0, .3)); world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
+  }
+
+  let cur = where(), prev = performance.now(), px0 = cur, slow = .014;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (document.hidden) { prev = now; return }
+    const dt = Math.min(.05, (now - prev) / 1000); prev = now;
+    const moving = cur !== (cur = calm.matches ? Math.round(where()) : pos);
+    if (intro < 1) intro = Math.min(1, intro + dt / 1.5);
+    mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5)); slosh = (tmx - mx) * .35;
+    // Klarer ikke telefonen 50 bilder i sekundet, tegner vi litt grovere i stedet for å hakke
+    if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
+    if (cur > LAST - .4 && !calm.matches) { clock += dt; dirty = true } // spillerne går bare mens du ser dem
+    // Tegn bare når noe har endret seg
+    if (!dirty && cur === px0 && intro === 1 && Math.abs(tmx - mx) + Math.abs(tmy - my) < .0006) return;
+    dirty = intro < 1; px0 = cur;
+    chrome(cur); pose(cur - 1); renderer.render(scene, cam);
+  }
+  resize(); addEventListener('resize', resize);
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { tmx = e.clientX / W * 2 - 1; tmy = e.clientY / H * 2 - 1 } }, { passive: true });
+  calm.addEventListener('change', () => { intro = 1; tmx = tmy = 0; dirty = true });
+  document.getElementById('scene').addEventListener('webglcontextrestored', () => dirty = true);
+  // Tegn hver scene én gang først, så ingenting må lages mens du drar
+  for (const p of [-1, .6, 1, 1.7, 3, 4, 5]) { pose(p); renderer.render(scene, cam) }
+  root.classList.add('gl'); prev = performance.now();
+  requestAnimationFrame(frame);
+}
