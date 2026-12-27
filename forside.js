@@ -148,6 +148,7 @@ let party = 0, alle = 0; // party: 1 mens du peker på en dato, da koker det på
 
 /* ---------- Booking ---------- */
 const BOOK_TIL = 'https://formsubmit.co/ajax/67bc66b43ccd8cc82ee22c733c2d31ca'; // FormSubmit sender skjemaet videre som e-post. Koden står for adressen
+const BOOK_LAGRE = 'https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/bookinger', BOOK_NOKKEL = 'sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW'; // åpen nøkkel, kan bare legge inn (se booking.sql)
 {
   const FEIL = 'Det gikk ikke å sende. Prøv igjen, eller skriv til meg på Instagram: jeppehr.', box = document.getElementById('booking'), form = box.querySelector('form'), info = form.querySelector('p'), send = form.querySelector('[type=submit]');
   document.getElementById('book').onclick = () => { if (box.classList.contains('sendt')) { box.classList.remove('sendt'); form.reset() } info.textContent = ''; box.showModal() };
@@ -156,8 +157,11 @@ const BOOK_TIL = 'https://formsubmit.co/ajax/67bc66b43ccd8cc82ee22c733c2d31ca'; 
     e.preventDefault(); if (send.disabled) return;
     const data = new URLSearchParams(new FormData(form)); data.set('_subject', `Booking: ${data.get('event')}, ${data.get('navn')}`); send.disabled = true; info.textContent = 'Sender … det kan ta noen sekunder.';
     try {
-      // Skjemadata, ikke JSON: da slipper vi en treg forhåndssjekk. FormSubmit leverer ofte uten å svare, så etter 12 s sier vi det som det er
-      const svar = fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, keepalive: true }).then(async res => { if (!res.ok || String((await res.json()).success) !== 'true') throw 0; return true });
+      // Bookingen lagres i Supabase og sendes som e-post. Det holder at én av dem går bra. E-posten går som skjemadata, så vi slipper en treg forhåndssjekk
+      const lagret = fetch(BOOK_LAGRE, { method: 'POST', headers: { apikey: BOOK_NOKKEL, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, keepalive: true,
+        body: JSON.stringify({ navn: data.get('navn'), epost: data.get('email'), telefon: data.get('telefon'), event: data.get('event') }) }).then(res => { if (!res.ok) throw 0; return true });
+      const epost = fetch(BOOK_TIL, { method: 'POST', headers: { Accept: 'application/json' }, body: data, keepalive: true }).then(async res => { if (!res.ok || String((await res.json()).success) !== 'true') throw 0; return true });
+      const svar = Promise.any([lagret, epost]);
       const sikker = await Promise.race([svar, new Promise(r => setTimeout(r, 12000, false))]);
       box.classList.add('sendt'); info.textContent = sikker ? 'Takk! Forespørselen er sendt, og du hører fra meg.' : 'Takk! Forespørselen er sendt, men jeg har ikke fått bekreftet at den kom fram. Hører du ikke fra meg, skriv på Instagram: jeppehr.';
       if (!sikker) svar.then(() => { if (box.classList.contains('sendt')) info.textContent = 'Takk! Forespørselen er sendt, og du hører fra meg.' }, () => { box.classList.remove('sendt'); info.textContent = FEIL; box.scrollTop = 1e4 });
