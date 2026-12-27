@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Chicagospill</title>
+<meta name="theme-color" content="#163829">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Chicagospill">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* Look and cards shared with rummyspill/ */
+:root{
+  --felt:#1E4A38; --felt-deep:#163829; --paper:#FBF8F2; --ink:#1B1B1B; --red:#B8242B;
+  --gold:#F3D37A; --chip:rgba(251,248,242,.12); --chip-2:rgba(251,248,242,.2);
+  --muted:rgba(251,248,242,.72); --panel:rgba(0,0,0,.16);
+  --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
+  --safe-l:env(safe-area-inset-left,0px); --safe-r:env(safe-area-inset-right,0px);
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--paper);background:radial-gradient(120% 90% at 50% 0%,var(--felt) 0%,var(--felt-deep) 100%) fixed;background-color:var(--felt-deep);
+  font:500 16px/1.4 Manrope,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+input{font:inherit;-webkit-user-select:text;user-select:text}
+.serif{font-family:"DM Serif Display",Georgia,serif;font-weight:400}
+.kick{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.btn{height:50px;padding:0 22px;border-radius:25px;background:var(--chip);font-weight:700;font-size:16px;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;
+  transition:transform 160ms var(--ease-out)}
+.btn:active:not(:disabled){transform:scale(.97)}
+.btn.primary{background:var(--gold);color:var(--ink);font-weight:800}
+.btn.block{width:100%}
+.mini{width:26px;height:38px;border-radius:5px;background:var(--paper);color:var(--ink);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;line-height:1;font-weight:800;flex:none}
+.mini.red{color:var(--red)}
+.mini.back{background:repeating-linear-gradient(45deg,#7A1F2B 0 4px,#8E2A36 4px 8px);box-shadow:inset 0 0 0 2px var(--paper)}
+.mini.win{box-shadow:0 0 0 2px var(--gold)}
+.icon{width:44px;height:44px;border-radius:22px;background:var(--chip);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.icon svg{width:20px;height:20px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.field{width:100%;height:52px;border-radius:14px;border:0;background:var(--chip);color:var(--paper);padding:0 16px;font-size:18px;font-weight:700}
+.field::placeholder{color:rgba(251,248,242,.5)}
+
+/* ---------- Simple pages (home, lobby) ---------- */
+.page{height:100%;overflow:auto;padding:calc(var(--safe-t) + 28px) calc(var(--safe-r) + 20px) calc(var(--safe-b) + 28px) calc(var(--safe-l) + 20px)}
+.col{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.card-box{background:var(--panel);border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px}
+h1.big{margin:0;font-size:46px;line-height:1}
+.lede{margin:0;color:var(--muted)}
+.seat{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--chip)}
+.seat b{flex:1}
+.seat .tag{font-size:12px;font-weight:800;padding:4px 10px;border-radius:12px;background:var(--gold);color:var(--ink)}
+.seat small{display:block;font-weight:500;color:var(--muted);font-size:13px}
+.seat input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);flex:none}
+.code{font-size:40px;font-weight:800;letter-spacing:.18em}
+
+/* ---------- Phone game screen ---------- */
+.game{position:fixed;inset:0;display:flex;flex-direction:column;padding:calc(var(--safe-t) + 10px) calc(var(--safe-r) + 16px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 16px);gap:6px}
+.bar{display:flex;align-items:center;gap:10px;min-height:44px}
+.bar .me{font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
+.bar .me b{font-size:22px;color:var(--paper);font-family:"DM Serif Display",Georgia,serif;font-weight:400;margin-right:2px}
+.bar .status{flex:1;min-width:0;display:flex;justify-content:center;align-items:center;gap:8px}
+.trick{display:flex;gap:4px;align-items:center}
+.pill{padding:8px 16px;border-radius:20px;background:var(--chip);font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pill.go{background:var(--gold);color:var(--ink)}
+.hand{position:relative;flex:1;min-height:0;touch-action:manipulation}
+.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;min-height:50px}
+
+/* Cards are absolutely placed with transform, so every move is a transform transition. */
+.c{position:absolute;left:0;top:0;width:var(--cw);height:var(--ch);border-radius:calc(var(--cw) * .12);background:var(--paper);color:var(--ink);
+  font-weight:800;line-height:1;font-size:calc(var(--cw) * .2);box-shadow:0 6px 16px rgba(0,0,0,.35);transform-origin:50% 100%;will-change:transform;
+  transition-property:transform,opacity;transition-duration:200ms;transition-timing-function:var(--ease-out)}
+.c.red{color:var(--red)}
+.c.sel{box-shadow:0 0 0 4px var(--gold),0 12px 24px rgba(0,0,0,.45)}
+.c::after{content:"";position:absolute;inset:-4px;border-radius:inherit;box-shadow:0 0 0 4px var(--gold);opacity:0;transition:opacity 700ms var(--ease-out);pointer-events:none}
+.c.fresh::after{opacity:1;transition-duration:120ms}
+
+/* ---------- Sheets and overlays ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity 200ms var(--ease-out);z-index:50}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;width:min(640px,100%);max-height:92%;overflow:auto;background:#1B3F30;border-radius:24px 24px 0 0;
+  padding:20px calc(var(--safe-r) + 20px) calc(var(--safe-b) + 22px) calc(var(--safe-l) + 20px);z-index:51;
+  transform:translate(-50%,100%);transition:transform 300ms cubic-bezier(0.32, 0.72, 0, 1);box-shadow:0 -10px 40px rgba(0,0,0,.4)}
+.sheet.on{transform:translate(-50%,0)}
+.sheet h2{margin:0 0 12px;font-size:28px}
+.sheet h3{margin:18px 0 6px;font-size:16px}
+.sheet p,.sheet li{color:rgba(251,248,242,.86);margin:0 0 6px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.menu-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.menu-list .btn{justify-content:flex-start;border-radius:16px;height:54px}
+table.score{width:100%;border-collapse:collapse;font-size:15px}
+table.score th,table.score td{padding:8px 6px;text-align:center;border-bottom:1px solid rgba(255,255,255,.08)}
+table.score th:first-child,table.score td:first-child{text-align:left}
+.lead{color:var(--gold)}
+.toast{position:fixed;left:50%;top:calc(var(--safe-t) + 60px);transform:translate(-50%,-8px);opacity:0;padding:10px 18px;border-radius:20px;background:var(--paper);color:var(--ink);
+  font-weight:700;font-size:15px;z-index:80;pointer-events:none;transition:transform 200ms var(--ease-out),opacity 200ms var(--ease-out);max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.over{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,26,19,.6)}
+.over-box{width:min(560px,100%);max-height:100%;overflow:auto;background:#1B3F30;border-radius:24px;padding:20px 22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.over-box h2{margin:0;font-size:32px;line-height:1.1}
+.rot{position:fixed;left:50%;bottom:calc(var(--safe-b) + 8px);transform:translateX(-50%);font-size:13px;color:var(--muted);pointer-events:none}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* ---------- Table screen ---------- */
+.bord{position:fixed;inset:0;display:flex;flex-direction:column;gap:2.2vmin;padding:calc(var(--safe-t) + 3vmin) calc(var(--safe-r) + 3vmin) calc(var(--safe-b) + 3vmin) calc(var(--safe-l) + 3vmin)}
+.zone{flex:none;display:flex;flex-direction:column;gap:1.4vmin;padding:2.4vmin 2.8vmin;border-radius:3vmin;background:var(--panel)}
+.zone.flip,.flip{transform:rotate(180deg)}
+.zone.turn{box-shadow:inset 0 0 0 3px var(--gold)}
+.zone-head{display:flex;align-items:baseline;justify-content:space-between;gap:2vmin}
+.zone-head h2{margin:0;font-size:4.6vmin;line-height:1}
+.zone-head .pts{font-size:6vmin;line-height:1;color:var(--gold)}
+.zone-sub{display:flex;align-items:center;gap:1.2vmin;flex-wrap:wrap;font-size:2.2vmin;font-weight:700;color:var(--muted);min-height:4.6vmin}
+.zone .mini{width:3.2vmin;height:4.6vmin;border-radius:.6vmin}
+.tag{padding:.5vmin 1.4vmin;border-radius:2vmin;background:var(--chip-2);color:var(--paper);font-size:1.9vmin;font-weight:800;white-space:nowrap}
+.tag.gold{background:var(--gold);color:var(--ink)}
+.zones-many{display:grid;grid-template-columns:repeat(auto-fit,minmax(30vmin,1fr));gap:2vmin}
+.table-mid{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vmin}
+.trickarea{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:3vmin}
+.trickarea.duo{flex-direction:column;gap:2vmin}
+.slot{display:flex;flex-direction:column;align-items:center;gap:1vmin}
+.slot .who{font-size:2vmin;font-weight:800;color:var(--muted)}
+.bc{position:relative;width:19vmin;height:27vmin;border-radius:2.2vmin;background:var(--paper);color:var(--ink);font-weight:800;font-size:3.8vmin;line-height:1;box-shadow:0 2vmin 4vmin rgba(0,0,0,.4)}
+.bc.red{color:var(--red)}
+.bc.win{box-shadow:0 0 0 .6vmin var(--gold),0 2vmin 4vmin rgba(0,0,0,.45)}
+.bc.none{background:none;box-shadow:inset 0 0 0 2px rgba(251,248,242,.18)}
+.many .bc{width:15vmin;height:21.3vmin;font-size:3vmin}
+.info{display:flex;flex-direction:column;align-items:center;gap:1vmin;text-align:center}
+.turnpill{padding:.8vmin 1.8vmin;border-radius:2vmin;background:var(--gold);color:var(--ink);font-size:2.2vmin;font-weight:800;white-space:nowrap}
+.turnpill.quiet{background:var(--chip);color:var(--paper)}
+.bord-last{font-size:2.1vmin;color:var(--muted);min-height:1.4em}
+.bord-tools{display:flex;gap:8px;opacity:.6;justify-content:center}
+.bord-lobby{height:100%;display:flex;align-items:center;justify-content:center;gap:6vmin;padding:4vmin;flex-wrap:wrap;text-align:center}
+.qr{background:var(--paper);border-radius:2vmin;padding:1.6vmin;width:34vmin;height:34vmin}
+.qr svg{width:100%;height:100%;display:block}
+
+/* A real card face: index in two opposite corners, pips mirrored below the middle, so it reads from both sides. */
+.ix{position:absolute;font-size:.9em;display:flex;flex-direction:column;align-items:center;line-height:.92;letter-spacing:-.04em}
+.ix .su{font-size:.78em;margin-top:.06em}
+.ix.tl{left:.3em;top:.34em}
+.ix.br{right:.3em;bottom:.34em;transform:rotate(180deg)}
+.pips{position:absolute;left:33%;right:33%;top:16%;bottom:16%;pointer-events:none}
+.pp{position:absolute;transform:translate(-50%,-50%);font-size:1.05em;line-height:1}
+.pp.dn{transform:translate(-50%,-50%) rotate(180deg)}
+.pips.many .pp{font-size:.88em}
+.pp.ace{font-size:2.9em}
+.court{position:absolute;left:25%;right:25%;top:15%;bottom:15%;border:.07em solid currentColor;border-radius:.22em;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:.18em 0;pointer-events:none}
+.court::before{content:"";position:absolute;inset:.16em;border:.03em solid currentColor;border-radius:.12em;opacity:.35}
+.court .L{font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:2em;line-height:.9}
+.court .cs{font-size:1.5em;line-height:1}
+.court .dn{transform:rotate(180deg)}
+@media (prefers-reduced-motion: reduce){
+  .c{transition-duration:120ms}
+  .sheet{transition:opacity 200ms ease}
+  .sheet:not(.on){opacity:0}
+  .btn:active:not(:disabled){transform:none}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true"></section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="engine.js"></script>
+<script>
+(() => {
+"use strict";
+const C = window.Chicago;
+
+/* ===== Config: shares Gul bolle's room table, so no setup is needed ===== */
+const SB = "https://qcxxtvzarpxstlmyguqi.supabase.co/rest/v1/";
+const KEY = "sb_publishable_5m5Hsz9YfHSPK1MZhsXiHA_GjlwYQrW";
+const TABLE = "gulbolle_rom";
+const H = { apikey: KEY, "Content-Type": "application/json" };
+
+/* ===== Helpers ===== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DEV = (() => { let d = ls("cs_dev"); if (!d) { d = Math.random().toString(36).slice(2, 10); ls("cs_dev", d); } return d; })();
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2600); }
+const cardLabel = c => C.label(c);
+const isRed = c => C.RED[c.s];
+const miniHTML = (c, cls) => c ? `<span class="mini ${isRed(c) ? "red" : ""} ${cls || ""}"><span>${C.RANKS[c.r]}</span><span>${C.SUITS[c.s]}</span></span>` : "";
+const backs = n => Array.from({ length: n }, () => `<span class="mini back"></span>`).join("");
+// Standard pip positions (x %, y as 0..1 down the pip area) for 2 to 10.
+const PIPS = {
+  2: [[50, 0], [50, 1]], 3: [[50, 0], [50, .5], [50, 1]],
+  4: [[0, 0], [100, 0], [0, 1], [100, 1]], 5: [[0, 0], [100, 0], [50, .5], [0, 1], [100, 1]],
+  6: [[0, 0], [100, 0], [0, .5], [100, .5], [0, 1], [100, 1]],
+  7: [[0, 0], [100, 0], [50, .25], [0, .5], [100, .5], [0, 1], [100, 1]],
+  8: [[0, 0], [100, 0], [50, .25], [0, .5], [100, .5], [50, .75], [0, 1], [100, 1]],
+  9: [[0, 0], [100, 0], [0, 1 / 3], [100, 1 / 3], [50, .5], [0, 2 / 3], [100, 2 / 3], [0, 1], [100, 1]],
+  10: [[0, 0], [100, 0], [50, 1 / 6], [0, 1 / 3], [100, 1 / 3], [0, 2 / 3], [100, 2 / 3], [50, 5 / 6], [0, 1], [100, 1]]
+};
+function faceHTML(c) {
+  const rk = C.RANKS[c.r], su = C.SUITS[c.s];
+  const ix = `<span>${rk}</span><span class="su">${su}</span>`;
+  let mid;
+  if (c.r === 14) mid = `<span class="pips"><span class="pp ace" style="left:50%;top:50%">${su}</span></span>`;
+  else if (c.r >= 11) mid = `<span class="court"><span class="L">${rk}</span><span class="cs">${su}</span><span class="L dn">${rk}</span></span>`;
+  else mid = `<span class="pips ${c.r >= 9 ? "many" : ""}">${PIPS[c.r].map(([x, y]) => `<span class="pp ${y > .5 ? "dn" : ""}" style="left:${x}%;top:${y * 100}%">${su}</span>`).join("")}</span>`;
+  return `<span class="ix tl">${ix}</span><span class="ix br">${ix}</span>${mid}`;
+}
+
+/* ===== State ===== */
+let ROOM = null, S = null, VER = 0, OPS = [], inflight = false, BUSY = false;
+let ROLE = null;           // "player" | "bord"
+let SEL = new Set();       // selected card ids (local only)
+let SHEET = null;
+let FLIPPED = ls("cs_flip") === "1";       // table screen: which player sits at the bottom
+let STANDING = ls("cs_stand") === "1";     // table screen: standing TV, no rotation
+const seatOf = () => S && S.seats ? S.seats.findIndex(x => x.dev === DEV) : -1;
+const roleKey = () => "cs_role_" + ROOM + "_" + (S && S.gen);
+
+/* ===== Supabase: every change is an operation; on conflict, refetch and re-apply (as in rummyspill) ===== */
+// shortcut: all hands live in the shared room state, so anyone reading the traffic sees them; fine among friends, move hands server-side if strangers play.
+// Network hiccups ("Load failed" in Safari) are retried a few times before giving up.
+async function api(path, opt = {}) {
+  let r;
+  for (let attempt = 0; ; attempt++) {
+    try { r = await fetch(SB + path, { ...opt, cache: "no-store", headers: { ...H, ...(opt.headers || {}) } }); break; }
+    catch (e) {
+      if (attempt >= 3) { const er = new Error("Fikk ikke kontakt med serveren. Sjekk nettet og prøv igjen."); er.network = true; throw er; }
+      await new Promise(res => setTimeout(res, 400 * (attempt + 1)));
+    }
+  }
+  const txt = await r.text(); let body = null; try { body = txt ? JSON.parse(txt) : null; } catch (e) {}
+  if (!r.ok) { const e = new Error((body && body.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return body;
+}
+function act(fn, quiet) {
+  const op = s => { const ok = fn(s); if (ok !== false) s.seq = (s.seq || 0) + 1; return ok; };
+  let ok;
+  try { ok = op(S); } catch (e) { console.error(e); ok = false; }
+  if (ok === false) { render(); return false; }
+  OPS.push(op); if (!quiet) render(); push();
+  return true;
+}
+async function push() {
+  if (inflight || !OPS.length || !ROOM) return;
+  inflight = true; const n = OPS.length, v = VER;
+  try {
+    const j = await api(`${TABLE}?kode=eq.${ROOM}&versjon=eq.${v}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ state: S, versjon: v + 1 }) });
+    if (j && j.length) { VER = j[0].versjon; OPS.splice(0, n); inflight = false; if (OPS.length) push(); return; }
+    // Someone else wrote first: take their state and re-apply ours on top.
+    const r = await api(`${TABLE}?kode=eq.${ROOM}&select=state,versjon`);
+    inflight = false;
+    if (r && r.length) { VER = r[0].versjon; S = r[0].state; const ops = OPS.splice(0); for (const f of ops) { try { if (f(S) !== false) OPS.push(f); } catch (e) {} } render(); }
+    push();
+  } catch (e) { inflight = false; toast("Nettfeil, prøver igjen …"); setTimeout(push, 1200); }
+}
+async function pull() {
+  if (!ROOM || inflight || OPS.length) return;
+  try {
+    const j = await api(`${TABLE}?kode=eq.${ROOM}&select=state,versjon`);
+    if (!j || !j.length || inflight || OPS.length) return;
+    if (j[0].versjon > VER) { VER = j[0].versjon; S = j[0].state; render(); }
+  } catch (e) {}
+}
+setInterval(() => { if (ROOM && !document.hidden) pull(); }, 600);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pull(); });
+
+/* ===== Rooms ===== */
+function genCode() { const a = "ABCDEFGHJKLMNPQRSTUVWXYZ"; let c = ""; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
+function freshState() { return { app: "chicago", gen: Math.random().toString(36).slice(2, 8), phase: "lobby", host: DEV, seats: [], opts: { stop: true, three: true }, g: null, seq: 0, last: null }; }
+async function createRoom(asBord) {
+  if (BUSY) return; BUSY = true; render();
+  const st = freshState();
+  const name = nameInput();
+  if (!asBord && name) st.seats.push({ dev: DEV, name });
+  try {
+    for (let k = 0; k < 8; k++) {
+      const code = genCode();
+      try {
+        await api(TABLE, { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ kode: code, state: st, versjon: 0 }) });
+        BUSY = false; enterRoom(code, st, 0, asBord ? "bord" : "player"); return;
+      } catch (e) { if (e.status === 409) continue; throw e; }
+    }
+    throw new Error("Fant ingen ledig kode");
+  } catch (e) { BUSY = false; render(); toast(e.network ? e.message : "Klarte ikke å lage spill: " + e.message); }
+}
+async function joinRoom(code, asBord) {
+  code = (code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 4) { toast("Skriv inn koden (4 bokstaver)"); return; }
+  BUSY = true; render();
+  try {
+    const j = await api(`${TABLE}?kode=eq.${code}&select=state,versjon`);
+    BUSY = false;
+    if (!j.length || !j[0].state || j[0].state.app !== "chicago") { render(); toast("Fant ikke chicagospillet " + code); return; }
+    enterRoom(code, j[0].state, j[0].versjon, asBord ? "bord" : null);
+  } catch (e) { BUSY = false; render(); toast(e.network ? e.message : "Nettfeil: " + e.message); }
+}
+function enterRoom(code, st, ver, role) {
+  ROOM = code; S = st; VER = ver; OPS = []; SEL.clear();
+  ROLE = role || ls(roleKey()) || (seatOf() >= 0 ? "player" : null);
+  if (ROLE) ls(roleKey(), ROLE);
+  ls("cs_room", code);
+  try { history.replaceState(null, "", "?r=" + code + (ROLE === "bord" ? "&bord=1" : "")); } catch (e) {}
+  // A player who opens the room and isn't seated yet sits down straight away in the lobby.
+  if (!ROLE && S.phase === "lobby" && nameInput(true)) sitDown();
+  render();
+}
+function leaveRoom() {
+  closeSheet(); ls("cs_room", null); ROOM = null; S = null; ROLE = null; SEL.clear();
+  try { history.replaceState(null, "", "./"); } catch (e) {}
+  render();
+}
+function setRole(r) { ROLE = r; ls(roleKey(), r); try { history.replaceState(null, "", "?r=" + ROOM + (r === "bord" ? "&bord=1" : "")); } catch (e) {} render(); }
+function nameInput(storedOnly) {
+  const el = $("name");
+  const v = (!storedOnly && el ? el.value : ls("cs_name") || "").trim().slice(0, 16);
+  if (v) ls("cs_name", v);
+  return v;
+}
+function sitDown() {
+  const name = nameInput();
+  if (!name) { toast("Skriv navnet ditt først"); return; }
+  ROLE = "player"; ls(roleKey(), "player");
+  act(s => {
+    if (s.phase !== "lobby") return false;
+    const me = s.seats.find(x => x.dev === DEV);
+    if (me) { me.name = name; return; }
+    if (s.seats.length >= 6) return false;
+    s.seats.push({ dev: DEV, name });
+  });
+}
+function takeSeat(i) {
+  if (!confirm("Ta over plassen til " + S.seats[i].name + " på denne mobilen?")) return;
+  ROLE = "player"; ls(roleKey(), "player");
+  act(s => { s.seats.forEach(x => { if (x.dev === DEV) x.dev = null; }); s.seats[i].dev = DEV; });
+}
+function removeSeat(i) { act(s => { if (s.phase !== "lobby") return false; s.seats.splice(i, 1); }); }
+function setOpt(k, v) { act(s => { if (s.phase !== "lobby") return false; s.opts = { ...(s.opts || {}), [k]: v }; }); }
+function startGame() {
+  act(s => {
+    if (s.phase !== "lobby" || s.seats.length < 2) return false;
+    s.g = C.newGame(s.seats.map(x => x.name), s.opts);
+    s.phase = "play"; note(s, -1, "Kortene er delt ut. " + nameOf(s.g.dealer, s) + " ga.");
+  });
+}
+function newGame() {
+  if (!confirm("Starte et nytt spill med de samme spillerne?")) return;
+  closeSheet();
+  act(s => { s.phase = "lobby"; s.g = null; s.gen = Math.random().toString(36).slice(2, 8); s.last = null; });
+  ls(roleKey(), ROLE);
+}
+
+/* ===== Game actions (all re-checked inside the op, against the newest state) ===== */
+const g = () => S.g;
+const nameOf = (i, s) => ((s || S).seats[i] || {}).name || "Spiller " + (i + 1);
+function note(s, seat, text) { s.last = { text, seat, seq: (s.seq || 0) + 1 }; }
+const handName = cat => C.HANDS[cat].l.toLowerCase();
+function countText(e, s) {
+  if (e.seat >= 0) return nameOf(e.seat, s) + " fikk " + e.points + " for " + handName(e.cat) + " (" + e.cards.map(cardLabel).join(" ") + ")";
+  return e.tie ? "Like hender, ingen poeng" : "Ingen par, ingen poeng";
+}
+function resultText(G, s) {
+  const r = G.result;
+  if (!r) return "";
+  if (r.kind === "chicago") return r.ok ? nameOf(r.seat, s) + " klarte Chicago! +15" : nameOf(r.seat, s) + " bommet på Chicago. −15";
+  return nameOf(r.seat, s) + " tok siste stikk. +5";
+}
+function doSwap() {
+  const me = seatOf(), ids = [...SEL];
+  act(s => {
+    const G = s.g; if (!G || G.phase !== "swap" || G.turn !== me) return false;
+    const round = G.swap, before = G.counts.length;
+    C.swap(G, me, ids);
+    let t = nameOf(me, s) + (ids.length ? " byttet " + ids.length + " kort" : " beholdt kortene");
+    if (G.counts.length > before) t += ". Bytte " + round + ": " + countText(G.counts[G.counts.length - 1], s);
+    note(s, me, t);
+  });
+  SEL.clear(); render();
+}
+function doCall(yes) {
+  const me = seatOf();
+  act(s => {
+    const G = s.g; if (!G || G.phase !== "call" || G.turn !== me) return false;
+    C.call(G, me, yes);
+    note(s, me, yes ? nameOf(me, s) + " meldte Chicago!" : G.phase === "play" ? "Ingen meldte Chicago. " + nameOf(G.turn, s) + " spiller ut." : nameOf(me, s) + " meldte ikke");
+  });
+}
+function doPlay(id) {
+  const me = seatOf(), G0 = g();
+  if (!G0 || G0.phase !== "play" || G0.turn !== me) return;
+  if (!C.legal(G0, me).some(c => c.id === id)) { toast("Du må følge farge (" + C.SUITS[G0.trick[0].c.s] + ")"); buzz(30); return; }
+  const c = G0.players[me].hand.find(x => x.id === id);
+  act(s => {
+    const G = s.g; if (!G || G.phase !== "play" || G.turn !== me) return false;
+    const win = C.play(G, me, id);
+    let t = nameOf(me, s) + " spilte " + cardLabel(c);
+    if (win !== null) t += ". " + nameOf(win, s) + " tok stikket";
+    if (G.dealOver) t = resultText(G, s);
+    if (G.finished) s.phase = "final";
+    note(s, me, t);
+  });
+  SEL.clear(); render();
+}
+function nextDeal() {
+  const d = g().deal;
+  act(s => {
+    const G = s.g; if (!G || !G.dealOver || G.finished || G.deal !== d) return false;
+    C.nextDeal(G);
+    note(s, -1, "Ny runde. " + nameOf(G.dealer, s) + " ga.");
+  });
+}
+
+/* ===== Hand renderer: keyed card elements, positioned with transform ===== */
+const EL = new Map();      // card id -> element
+let HANDKEY = "";
+function cardEl(c) {
+  const el = document.createElement("div");
+  el.className = "c" + (isRed(c) ? " red" : "");
+  el.dataset.id = c.id;
+  el.innerHTML = faceHTML(c);
+  el.setAttribute("role", "button");
+  el.setAttribute("aria-label", cardLabel(c));
+  return el;
+}
+function renderHand(soft) {
+  const host = $("hand"); if (!host) return;
+  const me = seatOf(), G = g(), hand = C.sortHand(G.players[me].hand);
+  const W = host.clientWidth, Hh = host.clientHeight;
+  for (const id of [...SEL]) if (!hand.some(c => c.id === id)) SEL.delete(id);
+  const legal = G.phase === "play" && G.turn === me ? new Set(C.legal(G, me).map(c => c.id)) : null;
+  // A new deal (or first sight of this hand) deals the cards in with a short stagger.
+  const key = S.gen + ":" + G.deal;
+  const dealing = HANDKEY !== key;
+  if (dealing) { for (const el of EL.values()) el.remove(); EL.clear(); HANDKEY = key; }
+  const N = Math.max(hand.length, 1), lift = 26;
+  let ch = Math.min(Hh - lift - 6, 300), cw = ch / 1.42;
+  const gap = cw * 0.08;
+  if (N * cw + (N - 1) * gap > W) { cw = (W - (N - 1) * gap) / N; ch = cw * 1.42; }
+  const step = cw + gap, x0 = (W - (N * cw + (N - 1) * gap)) / 2, y = Hh - ch - 4;
+  host.style.setProperty("--cw", cw + "px"); host.style.setProperty("--ch", ch + "px");
+  const seen = new Set();
+  let entering = 0;
+  hand.forEach((c, i) => {
+    seen.add(c.id);
+    let el = EL.get(c.id), isNew = false;
+    if (!el) { el = cardEl(c); EL.set(c.id, el); host.appendChild(el); isNew = true; }
+    const sel = SEL.has(c.id);
+    el.classList.toggle("sel", sel);
+    el.style.zIndex = i + 1;
+    const tx = x0 + i * step, ty = y - (sel ? lift : 0), sc = sel && !REDUCE ? 1.08 : 1;
+    const target = `translate(${tx}px, ${ty}px) scale(${sc})`;
+    if (isNew) {
+      // Enter from just above, slightly smaller; never from nothing.
+      el.style.transition = "none";
+      el.style.opacity = "0";
+      el.style.transform = REDUCE ? target : `translate(${tx}px, ${ty - 40}px) scale(0.96)`;
+      el.getBoundingClientRect();
+      el.style.transition = "";
+      el.style.transitionDuration = REDUCE ? "150ms" : "260ms";
+      el.style.transitionDelay = dealing ? (entering * 70) + "ms" : (entering * 40) + "ms";
+      entering++;
+      if (!dealing) { el.classList.add("fresh"); setTimeout(() => el.classList.remove("fresh"), 900); }
+    } else {
+      el.style.transitionDelay = "0ms";
+      el.style.transitionDuration = soft === "sel" ? (REDUCE ? "100ms" : "160ms") : "200ms";
+    }
+    // Cards you may not play right now (must follow suit) are dimmed.
+    el.style.opacity = legal && !legal.has(c.id) ? ".5" : "1";
+    el.style.transform = target;
+  });
+  // Cards that left the hand (swapped away or played) go up and fade.
+  for (const [id, el] of EL) {
+    if (seen.has(id)) continue;
+    EL.delete(id);
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(el.style.transform) || [0, 0, 0];
+    el.style.transitionDelay = "0ms";
+    el.style.transitionDuration = "180ms";
+    el.style.opacity = "0";
+    el.style.transform = REDUCE ? el.style.transform : `translate(${m[1]}px, ${+m[2] - 70}px) scale(1)`;
+    el.style.pointerEvents = "none";
+    setTimeout(() => el.remove(), 200);
+  }
+}
+// Tap: when swapping, toggles the card; when playing, the first tap lifts it and the second plays it.
+function bindHand(host) {
+  host.addEventListener("click", e => {
+    const el = e.target.closest(".c"); if (!el || !EL.has(+el.dataset.id)) return;
+    const id = +el.dataset.id, G = g(), me = seatOf();
+    if (G.phase === "play") {
+      if (G.turn !== me) { SEL.has(id) ? SEL.clear() : (SEL.clear(), SEL.add(id)); }
+      else if (SEL.has(id)) return doPlay(id);
+      else if (!C.legal(G, me).some(c => c.id === id)) { toast("Du må følge farge (" + C.SUITS[G.trick[0].c.s] + ")"); buzz(30); return; }
+      else { SEL.clear(); SEL.add(id); }
+    } else if (SEL.has(id)) SEL.delete(id); else SEL.add(id);
+    renderHand("sel"); renderActions();
+  });
+}
+
+/* ===== Views ===== */
+const app = $("app");
+let VIEW = "", LASTSEEN = null;
+function render() {
+  if (!ROOM || !S) return show("home", vHome());
+  if (ROLE === "bord") return renderBord();
+  if (S.phase === "lobby" || ROLE !== "player" || seatOf() < 0) return show("lobby:" + S.seq, vLobby());
+  if (S.phase === "final") return show("final:" + S.seq, vFinal());
+  renderGame();
+}
+function show(key, html) {
+  if (VIEW === key) return;
+  // Keep what someone is typing when the lobby refreshes.
+  const nm = $("name"), cd = $("code"), keep = { name: nm && nm.value, code: cd && cd.value, focus: document.activeElement && document.activeElement.id };
+  VIEW = key; app.innerHTML = html; EL.clear(); HANDKEY = "";
+  if (keep.name != null && $("name")) $("name").value = keep.name;
+  if (keep.code != null && $("code")) $("code").value = keep.code;
+  if (keep.focus && $(keep.focus)) $(keep.focus).focus();
+}
+function vHome() {
+  const last = ls("cs_room");
+  return `<div class="page"><div class="col">
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <p class="kick" style="margin:0">Uten kortstokk</p>
+      <h1 class="big serif">Chicago</h1>
+      <p class="lede">Hver spiller ser kortene sine på egen mobil. Legg gjerne en iPad, Mac eller TV i midten som bord.</p>
+    </div>
+    <div class="card-box">
+      <label class="kick" for="name">Navnet ditt</label>
+      <input class="field" id="name" maxlength="16" autocomplete="nickname" placeholder="F.eks. Jeppe" value="${esc(ls("cs_name") || "")}">
+      <button class="btn primary block" ${BUSY ? "disabled" : ""} data-do="create">Lag nytt spill</button>
+    </div>
+    <div class="card-box">
+      <label class="kick" for="code">Bli med</label>
+      <input class="field" id="code" maxlength="6" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Kode, f.eks. KQBT" style="text-transform:uppercase;letter-spacing:.15em;text-align:center">
+      <button class="btn block" ${BUSY ? "disabled" : ""} data-do="join">Bli med</button>
+      <button class="btn block" ${BUSY ? "disabled" : ""} data-do="join-bord">Bruk denne skjermen som bord</button>
+      ${last ? `<button class="btn block" data-do="resume" data-code="${esc(last)}">Fortsett spill ${esc(last)}</button>` : ""}
+    </div>
+    <button class="btn block" data-do="rules">Regler</button>
+  </div></div>`;
+}
+function vLobby() {
+  const me = seatOf(), playing = S.phase !== "lobby", o = S.opts || {};
+  const seats = S.seats.map((x, i) => `<div class="seat"><b>${esc(x.name)}</b>${x.dev === DEV ? '<span class="tag">Deg</span>' : ""}
+      ${!playing && x.dev !== DEV ? `<button class="icon" aria-label="Fjern ${esc(x.name)}" data-do="remove" data-i="${i}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}
+      ${playing && x.dev !== DEV ? `<button class="btn" style="height:40px;padding:0 14px;font-size:14px" data-do="take" data-i="${i}">Ta plassen</button>` : ""}</div>`).join("");
+  const opt = (k, t, d) => `<label class="seat" for="opt-${k}"><b>${t}<small>${d}</small></b><input type="checkbox" id="opt-${k}" data-opt="${k}" ${o[k] ? "checked" : ""} ${playing ? "disabled" : ""}></label>`;
+  return `<div class="page"><div class="col">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <div><p class="kick" style="margin:0">Romkode</p><div class="code">${esc(ROOM)}</div></div>
+      <div style="display:flex;gap:8px"><button class="icon" aria-label="Del lenke" data-do="share"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg></button>
+      <button class="icon" aria-label="Forlat" data-do="leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    </div>
+    ${playing ? `<p class="lede">Spillet er i gang. Er du en av spillerne, trykk «Ta plassen» ved navnet ditt.</p>` : ""}
+    <div class="card-box"><p class="kick" style="margin:0">Spillere (${S.seats.length} av 6)</p>${seats || '<p class="lede">Ingen ennå.</p>'}</div>
+    ${!playing && me < 0 ? `<div class="card-box">
+      <label class="kick" for="name">Navnet ditt</label>
+      <input class="field" id="name" maxlength="16" autocomplete="nickname" placeholder="F.eks. Mollie" value="${esc(ls("cs_name") || "")}">
+      <button class="btn primary block" data-do="sit">Sett meg ved bordet</button></div>` : ""}
+    <div class="card-box"><p class="kick" style="margin:0">Husregler</p>
+      ${opt("stop", "Byttestopp ved 50", "Har du 50 eller mer, kan du ikke bytte kort.")}
+      ${opt("three", "3 bytter fra 25", "Når noen har 25 eller mer, er det 3 bytter i stedet for 2.")}</div>
+    ${!playing && me >= 0 ? `<button class="btn primary block" ${S.seats.length < 2 ? "disabled" : ""} data-do="start">${S.seats.length < 2 ? "Venter på minst én til" : "Start spillet"}</button>` : ""}
+    <button class="btn block" data-do="bord">Bruk denne skjermen som bord</button>
+    <p class="lede" style="font-size:14px">Tips: hold mobilen sidelengs når dere spiller. Andre blir med med koden ${esc(ROOM)}.</p>
+  </div></div>`;
+}
+function scoreTable() {
+  const G = S.g, hi = Math.max(...G.players.map(p => p.score));
+  return `<table class="score"><thead><tr><th>Spiller</th><th>Poeng</th><th>Stikk</th></tr></thead><tbody>
+    ${G.players.map((p, i) => `<tr><td>${esc(nameOf(i))}${i === G.dealer ? ' <span style="color:var(--muted)">· giver</span>' : ""}</td><td class="${p.score === hi ? "lead" : ""}">${p.score}</td><td>${p.tricks}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+function countsHTML() {
+  const G = S.g;
+  return G.counts.length ? G.counts.map(e => `<p><b>Bytte ${e.swap}:</b> ${esc(countText(e))}</p>`).join("") : `<p style="color:var(--muted)">Ingen hender telt ennå.</p>`;
+}
+function vFinal() {
+  const G = S.g;
+  return `<div class="page"><div class="col">
+    <p class="kick" style="margin:0">♥ ♠ ♦ ♣</p>
+    <h1 class="big serif">Vinneren er<br><span style="color:var(--gold)">${esc(nameOf(G.winner))}</span></h1>
+    <p class="lede">${esc(resultText(G))} ${G.players[G.winner].score} poeng.</p>
+    <div class="card-box">${scoreTable()}</div>
+    <button class="btn primary block" data-do="newgame">Nytt spill</button>
+    <button class="btn block" data-do="leave">Forlat</button>
+  </div></div>`;
+}
+
+/* ----- Phone game screen ----- */
+function renderGame() {
+  const key = "game:" + S.gen;
+  if (VIEW !== key) {
+    show(key, `<div class="game">
+      <div class="bar">
+        <span class="me" id="me"></span>
+        <div class="status"><span class="trick" id="trick"></span><span class="pill" id="status"></span></div>
+        <button class="icon" aria-label="Meny" data-do="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      </div>
+      <div class="hand" id="hand"></div>
+      <div class="actions" id="actions"></div>
+    </div><div id="overlay"></div><div class="rot" id="rot"></div>`);
+    bindHand($("hand"));
+  }
+  const G = g(), me = seatOf();
+  $("me").innerHTML = `<b>${G.players[me].score}</b> poeng` + (G.players.length === 2 ? ` · ${esc(nameOf(1 - me))} ${G.players[1 - me].score}` : "");
+  // The trick on the table; once it is taken, the finished trick stays until the next card.
+  const T = G.trick.length ? G.trick : G.phase === "play" || G.phase === "over" ? (G.tricks[G.tricks.length - 1] || {}).cards || [] : [];
+  const won = !G.trick.length && G.tricks.length ? G.tricks[G.tricks.length - 1].winner : -1;
+  $("trick").innerHTML = T.map(t => miniHTML(t.c, t.seat === won ? "win" : "")).join("");
+  renderHand();
+  renderActions();
+  // News from the others shows as a toast; your turn gives a short buzz.
+  if (S.last && S.last.seq !== LASTSEEN) {
+    if (LASTSEEN !== null && S.last.seat !== me && S.last.text && !G.dealOver) toast(S.last.text);
+    LASTSEEN = S.last.seq;
+    if (G.turn === me && G.phase !== "over") buzz(18);
+  }
+  $("overlay").innerHTML = G.dealOver ? dealOverHTML() : "";
+  $("rot").textContent = innerHeight > innerWidth ? "Snu mobilen sidelengs for store kort" : "";
+  if (SHEET && SHEET !== "menu") openSheet(SHEET, true);
+}
+function renderActions() {
+  const G = g(), me = seatOf(), st = $("status"), acts = $("actions");
+  if (!st) return;
+  let status = "", go = false, html = "";
+  const mine = G.turn === me, who = nameOf(G.turn);
+  if (G.phase === "swap") {
+    const of = " (bytte " + G.swap + " av " + C.swapsFor(G) + ")";
+    if (mine) {
+      status = "Velg kortene du vil bytte" + of; go = true;
+      html = `<button class="btn primary" data-do="swap">${SEL.size ? "Bytt " + SEL.size + " kort" : "Behold kortene"}</button>`;
+    } else status = (!C.maySwap(G, me) ? "Byttestopp: du har 50. " : "") + "Venter på " + who + of;
+  } else if (G.phase === "call") {
+    if (mine) { status = "Vil du melde Chicago?"; go = true; html = `<button class="btn primary" data-do="chicago">Chicago!</button><button class="btn" data-do="nochicago">Nei</button>`; }
+    else status = "Venter på " + who + ": Chicago?";
+  } else if (G.phase === "play") {
+    const n = G.tricks.length + 1, chi = G.chicago >= 0 ? " · Chicago: " + nameOf(G.chicago) : "";
+    if (mine) {
+      const one = SEL.size === 1 ? G.players[me].hand.find(c => c.id === [...SEL][0]) : null;
+      status = "Din tur: stikk " + n + " av 5" + chi; go = true;
+      html = `<button class="btn primary" data-do="play" ${one ? "" : "disabled"}>${one ? "Spill " + esc(cardLabel(one)) : "Velg et kort"}</button>`;
+    } else status = "Venter på " + who + " · stikk " + n + " av 5" + chi;
+  } else status = "Runden er over";
+  st.textContent = status; st.classList.toggle("go", go);
+  if (acts.innerHTML !== html) acts.innerHTML = html;
+}
+function dealOverHTML() {
+  const G = S.g;
+  return `<div class="over"><div class="over-box">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div><p class="kick" style="margin:0">Runde ${G.deal} er ferdig</p>
+      <h2 class="serif">${esc(resultText(G))}</h2></div>
+      <button class="btn primary" data-do="next">Neste runde</button>
+    </div>
+    ${scoreTable()}
+  </div></div>`;
+}
+
+/* ----- Table screen ----- */
+let BORD_CARD = null, BORD_TURN = null;
+function renderBord() {
+  if (S.phase === "lobby" || !S.g) {
+    return show("bord-lobby:" + S.seq, `<div class="bord-lobby">
+      <div class="qr">${qrSVG()}</div>
+      <div style="display:flex;flex-direction:column;gap:2vmin;align-items:center">
+        <p class="kick" style="margin:0;font-size:2vmin">Bli med på mobilen</p>
+        <div class="code" style="font-size:9vmin">${esc(ROOM)}</div>
+        <p class="lede" style="font-size:2.4vmin">${S.seats.length ? S.seats.map(x => esc(x.name)).join(" · ") : "Ingen spillere ennå"}</p>
+        <p class="lede" style="font-size:2vmin">Når alle har satt seg, starter en av dere spillet på mobilen.</p>
+        <button class="btn" data-do="leave">Lukk bordskjermen</button>
+      </div></div>`);
+  }
+  const G = S.g, n = G.players.length, duo = n === 2 && !STANDING;
+  if (S.phase === "final") {
+    return show("bord-final:" + S.seq, `<div class="bord-lobby"><div style="display:flex;flex-direction:column;gap:2vmin;min-width:60vmin">
+      <h1 class="big serif" style="font-size:8vmin">Vinneren er <span style="color:var(--gold)">${esc(nameOf(G.winner))}</span></h1>
+      <p class="lede" style="font-size:2.6vmin">${esc(resultText(G))}</p>
+      <div class="card-box" style="font-size:2.4vmin">${scoreTable()}</div></div></div>`);
+  }
+  const bottom = FLIPPED && n === 2 ? 1 : 0, topSeat = n === 2 ? 1 - bottom : -1;
+  const doing = i => {
+    if (G.phase === "over" || G.turn !== i) return "";
+    return G.phase === "swap" ? "Bytter kort" : G.phase === "call" ? "Chicago?" : "Spiller ut";
+  };
+  const zone = (i, flip) => {
+    const p = G.players[i];
+    const tags = [i === G.dealer ? `<span class="tag">Giver</span>` : "",
+      G.chicago === i ? `<span class="tag gold">Chicago</span>` : "",
+      !C.maySwap(G, i) && G.phase === "swap" ? `<span class="tag">Byttestopp</span>` : "",
+      p.score >= C.GOAL ? `<span class="tag gold">Siste stikk vinner</span>` : "",
+      G.phase === "swap" && p.swapped != null && G.turn !== i ? `<span>Byttet ${p.swapped}</span>` : "",
+      doing(i) ? `<span class="tag gold">${doing(i)}</span>` : ""].join("");
+    return `<div class="zone ${flip ? "flip" : ""} ${G.turn === i && G.phase !== "over" ? "turn" : ""}" data-seat="${i}">
+      <div class="zone-head"><h2 class="serif">${esc(nameOf(i))}</h2><b class="pts serif">${p.score}</b></div>
+      <div class="zone-sub">${backs(p.tricks)}${p.tricks ? `<span>${p.tricks} stikk</span>` : ""}${tags}</div>
+    </div>`;
+  };
+  // Cards in the middle: the trick being played, or the one just taken.
+  const done = !G.trick.length && G.tricks.length && G.phase !== "swap" && G.phase !== "call";
+  const T = G.trick.length ? G.trick : done ? G.tricks[G.tricks.length - 1].cards : [];
+  const won = done ? G.tricks[G.tricks.length - 1].winner : -1;
+  const bc = (t, flip) => `<div class="bc ${t ? (isRed(t.c) ? "red" : "") + (t.seat === won ? " win" : "") : "none"} ${flip ? "flip" : ""}" ${t ? `data-card="${t.c.id}" data-from="${t.seat}"` : ""}>${t ? faceHTML(t.c) : ""}</div>`;
+  const at = i => T.find(t => t.seat === i);
+  const trick = duo
+    ? `<div class="trickarea duo">${bc(at(topSeat), true)}${bc(at(bottom), false)}</div>`
+    : `<div class="trickarea ${n > 3 ? "many" : ""}">${G.players.map((p, i) => `<div class="slot">${bc(at(i))}<span class="who">${esc(nameOf(i))}</span></div>`).join("")}</div>`;
+  const lastCount = G.counts[G.counts.length - 1];
+  const phase = G.phase === "swap" ? "Bytte " + G.swap + " av " + C.swapsFor(G)
+    : G.phase === "call" ? "Chicago? " + nameOf(G.turn) + " svarer"
+    : G.phase === "play" ? "Stikk " + (G.tricks.length + 1) + " av 5" + (G.chicago >= 0 ? " · Chicago: " + nameOf(G.chicago) : "")
+    : "Runde " + G.deal + " er over";
+  const info = flip => `<div class="info ${flip ? "flip" : ""}">
+      <span class="turnpill ${G.phase === "over" ? "quiet" : ""}">${esc(phase)}</span>
+      ${lastCount && G.phase !== "play" ? `<div class="row" style="justify-content:center">${lastCount.cards.map(c => miniHTML(c)).join("")}</div>` : ""}
+      <p class="bord-last" style="margin:0">${esc(S.last && S.last.text || "")}</p>
+    </div>`;
+  const tools = `<div class="bord-tools">${n === 2 ? `<button class="icon" aria-label="Bytt side" title="Bytt side" data-do="flip"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></button>` : ""}
+      <button class="icon" aria-label="${STANDING ? "Ligger flatt" : "Står som TV"}" title="${STANDING ? "Ligger flatt" : "Står som TV"}" data-do="stand"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6"/></svg></button>
+      <button class="icon" aria-label="Meny" data-do="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>`;
+  const body = duo
+    ? zone(topSeat, true) + `<div class="table-mid">${info(true)}${trick}${info(false)}</div>` + zone(bottom, false) + tools
+    : `<div class="zones-many">${G.players.map((p, i) => zone(i, false)).join("")}</div><div class="table-mid">${trick}${info(false)}</div>` + tools;
+  show("bord:" + S.seq + ":" + FLIPPED + ":" + STANDING, `<div class="bord">${body}</div>
+    ${G.dealOver ? `<div class="over"><div class="over-box" style="font-size:2.2vmin"><p class="kick" style="margin:0;font-size:1.6vmin">Runde ${G.deal} er ferdig</p>
+      <h2 class="serif" style="font-size:5vmin">${esc(resultText(G))}</h2>${scoreTable()}<p class="lede">Trykk «Neste runde» på en av mobilene.</p></div></div>` : ""}`);
+  // The newest card slides in from the side of whoever played it.
+  const newest = T[T.length - 1], cardKey = newest ? G.deal + ":" + newest.c.id : "none";
+  if (BORD_CARD !== null && cardKey !== BORD_CARD && newest) {
+    const el = app.querySelector(`[data-card="${newest.c.id}"]`), z = app.querySelector(`.zone[data-seat="${newest.seat}"]`);
+    if (el && el.animate) {
+      let from = "translateY(30vh)";
+      if (z) { const a = z.getBoundingClientRect(), b = el.getBoundingClientRect(); from = `translate(${a.left + a.width / 2 - b.left - b.width / 2}px, ${a.top + a.height / 2 - b.top - b.height / 2}px)`; }
+      const rot = el.classList.contains("flip") ? " rotate(180deg)" : "";
+      el.animate(REDUCE ? [{ opacity: 0 }, { opacity: 1 }] :
+        [{ opacity: 0, transform: from + rot + " scale(0.9)" }, { opacity: 1, transform: "translate(0,0)" + rot }],
+        { duration: REDUCE ? 200 : 340, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    }
+  }
+  BORD_CARD = cardKey;
+  const turnKey = G.turn + ":" + G.phase;
+  if (BORD_TURN !== null && turnKey !== BORD_TURN) app.querySelectorAll(".turnpill").forEach(el => el.animate && el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }));
+  BORD_TURN = turnKey;
+  keepAwake(true);
+}
+let QRL = false;
+function qrSVG() {
+  if (!window.qrcode) {
+    if (!QRL) { QRL = true; const s = document.createElement("script"); s.src = "qrcode.js"; s.onload = () => { VIEW = ""; render(); }; document.head.appendChild(s); }
+    return "";
+  }
+  try { const q = qrcode(0, "M"); q.addData(location.origin + location.pathname + "?r=" + ROOM); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); } catch (e) { return ""; }
+}
+let LOCK = null;
+async function keepAwake(on) {
+  try {
+    if (on && !LOCK && navigator.wakeLock) { LOCK = await navigator.wakeLock.request("screen"); LOCK.addEventListener("release", () => { LOCK = null; }); }
+  } catch (e) {}
+}
+
+/* ----- Sheets ----- */
+function openSheet(kind, refresh) {
+  SHEET = kind;
+  const el = $("sheet");
+  el.innerHTML = kind === "menu" ? menuHTML() : kind === "rules" ? rulesHTML()
+    : `<div class="sheet-head"><h2 class="serif">Poeng</h2><button class="btn" data-do="close">Ferdig</button></div>${scoreTable()}<h3>Hender denne runden</h3>${countsHTML()}`;
+  if (!refresh) { el.classList.add("on"); $("scrim").classList.add("on"); }
+}
+function closeSheet() { SHEET = null; $("sheet").classList.remove("on"); $("scrim").classList.remove("on"); }
+function menuHTML() {
+  const inGame = S && S.g;
+  return `<div class="sheet-head"><h2 class="serif">Rom ${esc(ROOM || "")}</h2><button class="btn" data-do="close">Ferdig</button></div>
+    <div class="menu-list">
+      ${inGame ? `<button class="btn" data-do="score">Poeng</button>` : ""}
+      <button class="btn" data-do="rules">Regler</button>
+      <button class="btn" data-do="share">Del lenke til spillet</button>
+      ${ROLE === "bord" ? `<button class="btn" data-do="as-player">Bruk som spiller i stedet</button>` : `<button class="btn" data-do="bord">Bruk denne skjermen som bord</button>`}
+      ${inGame ? `<button class="btn" data-do="newgame">Nytt spill</button>` : ""}
+      <button class="btn" data-do="leave">Forlat spillet på denne skjermen</button>
+    </div>`;
+}
+function rulesHTML() {
+  return `<div class="sheet-head"><h2 class="serif">Regler</h2><button class="btn" data-do="close">Ferdig</button></div>
+    <h3>Målet</h3><p>Først til ${C.GOAL} poeng. Når du har ${C.GOAL} eller mer, må du ta <b>siste stikk</b> for å vinne.</p>
+    <h3>Slik går en runde</h3><ol><li>Alle får fem kort. Giveren går på omgang, og den etter giveren starter.</li>
+      <li>Bytt så mange kort du vil: trykk på kortene og «Bytt». Det er 2 bytter, eller 3 når noen har 25 eller mer (husregel).</li>
+      <li>Etter hvert bytte finner appen alles beste pokerhånd. Bare den beste ved bordet får poeng. Helt like hender gir ingen poeng.</li>
+      <li>Etter siste bytte kan hver av dere melde Chicago. Den som melder, spiller ut.</li>
+      <li>Så spilles fem stikk. Du må følge farge hvis du kan. Høyeste kort i fargen som ble spilt ut, tar stikket, og den som tar stikket, spiller ut neste.</li></ol>
+    <h3>Poeng for hender</h3><p>${C.HANDS.slice(1).map(h => h.l + " " + h.v).join(" · ")}</p>
+    <h3>Stikk</h3><p><b>Siste stikk</b> gir ${C.LAST_TRICK} poeng.</p>
+    <p><b>Chicago:</b> tar du alle fem stikkene etter å ha meldt, får du ${C.CHICAGO} poeng i stedet for siste stikk. Bommer du, mister du ${C.CHICAGO}, og ingen får poeng for siste stikk.</p>
+    <h3>Husregler</h3><p><b>Byttestopp ved 50:</b> har du 50 eller mer, kan du ikke bytte kort.<br><b>3 bytter fra 25:</b> når noen har 25 eller mer, er det 3 bytter i stedet for 2.</p>
+    <h3>På mobilen</h3><p>Trykk på et kort for å løfte det. Når du spiller, trykker du på det løftede kortet en gang til, eller på «Spill». Kort du ikke kan spille, er dempet.</p>`;
+}
+function share() {
+  const url = location.origin + location.pathname + "?r=" + ROOM;
+  if (navigator.share) navigator.share({ title: "Chicago", text: "Bli med i Chicago! Kode " + ROOM, url }).catch(() => {});
+  else { try { navigator.clipboard.writeText(url); toast("Lenken er kopiert"); } catch (e) { toast(url); } }
+}
+
+/* ===== One click handler for everything ===== */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-do]"); if (!b || b.disabled) return;
+  const d = b.dataset.do;
+  switch (d) {
+    case "create": if (!nameInput()) { toast("Skriv navnet ditt først"); return; } createRoom(false); break;
+    case "join": nameInput(); joinRoom($("code").value); break;
+    case "join-bord": { const c = $("code").value.trim(); if (c) joinRoom(c, true); else createRoom(true); break; }
+    case "resume": joinRoom(b.dataset.code); break;
+    case "sit": sitDown(); break;
+    case "take": takeSeat(+b.dataset.i); break;
+    case "remove": removeSeat(+b.dataset.i); break;
+    case "start": startGame(); break;
+    case "share": share(); break;
+    case "leave": if (confirm("Forlate spillet på denne skjermen? Du kan komme tilbake med koden.")) leaveRoom(); break;
+    case "bord": closeSheet(); setRole("bord"); break;
+    case "as-player": closeSheet(); setRole(seatOf() >= 0 ? "player" : null); VIEW = ""; render(); break;
+    case "swap": doSwap(); break;
+    case "chicago": doCall(true); break;
+    case "nochicago": doCall(false); break;
+    case "play": if (SEL.size === 1) doPlay([...SEL][0]); break;
+    case "next": nextDeal(); break;
+    case "newgame": newGame(); break;
+    case "menu": openSheet("menu"); break;
+    case "rules": openSheet("rules"); break;
+    case "score": openSheet("score"); break;
+    case "close": closeSheet(); break;
+    case "flip": FLIPPED = !FLIPPED; ls("cs_flip", FLIPPED ? "1" : "0"); render(); break;
+    case "stand": STANDING = !STANDING; ls("cs_stand", STANDING ? "1" : "0"); render(); break;
+  }
+});
+document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.opt; if (k) setOpt(k, e.target.checked); });
+$("scrim").addEventListener("click", closeSheet);
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "code") { nameInput(); joinRoom(e.target.value); }
+  else if (e.target.id === "name") { if (ROOM) sitDown(); else if (nameInput()) createRoom(false); }
+});
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (S && S.g && ROLE === "player" && $("hand")) { renderHand(); $("rot").textContent = innerHeight > innerWidth ? "Snu mobilen sidelengs for store kort" : ""; } }, 80); });
+
+/* ===== Start ===== */
+const qs = new URLSearchParams(location.search), qr = qs.get("r");
+if (qr) joinRoom(qr, qs.get("bord") === "1"); else render();
+})();
+</script>
+</body>
+</html>
