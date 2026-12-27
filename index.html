@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>raggan.no · Små apper fra Jeppe</title>
 <meta name="description" content="Gul bolle, Vinprofil, Rummy, Chicago, Amerikaner og UV-indeks. Små apper fra Jeppe, rett i nettleseren. Og DJ Jeppe, for booking.">
-<meta name="theme-color" content="#F1F2F6">
+<meta name="theme-color" content="#0E0F15">
 <link rel="icon" href="gulbolle/icon-192.png">
 <link rel="apple-touch-icon" href="gulbolle/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +18,7 @@
 html{-webkit-text-size-adjust:100%;scroll-snap-type:y mandatory;scrollbar-width:none;background:var(--bg)}
 html::-webkit-scrollbar{display:none}
 html.pager{scroll-snap-type:none;overscroll-behavior:none;touch-action:pinch-zoom}html.zoomed{touch-action:auto}
-:root{--bg:#F1F2F6;--ink:#12141C;--pad:clamp(20px,3.4vw,56px);--ease:cubic-bezier(.16,1,.3,1);
+:root{--bg:#0E0F15;--ink:#FFFFFF;--pad:clamp(20px,3.4vw,56px);--ease:cubic-bezier(.16,1,.3,1);
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 body{margin:0;color:var(--ink);font:500 20px/1.4 "Anybody",system-ui,sans-serif;font-stretch:100%;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 ::selection{background:var(--ink);color:var(--bg)}
@@ -45,11 +45,19 @@ header a{display:inline-block;margin:-12px;padding:12px;font-size:17px;font-weig
 .small{font-size:16px}
 .go{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:28px;background:var(--i);color:var(--c);
-  font-weight:800;font-size:18px;text-decoration:none;white-space:nowrap;touch-action:manipulation;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
-.btn.line{background:var(--c);color:var(--i);border:2px solid}
+  font-family:inherit;font-weight:800;font-size:18px;text-decoration:none;white-space:nowrap;border:0;cursor:pointer;touch-action:manipulation;transition:transform .25s var(--ease),box-shadow .25s var(--ease)}
+.btn[hidden]{display:none}.btn.line{background:var(--c);color:var(--i);border:2px solid}
 .btn:active{transform:scale(.96)}
-a:focus-visible{outline:3px solid currentColor;outline-offset:4px}
+a:focus-visible,button:focus-visible{outline:3px solid currentColor;outline-offset:4px}
 .btn:focus-visible{outline-color:var(--i)}
+
+dialog#gigs{--i:#FFFFFF;--c:#32102F;border:0;margin:auto;width:min(560px,100vw - 24px);max-height:calc(100dvh - 24px);padding:32px clamp(20px,5vw,36px) 28px;border-radius:32px;background:var(--c);color:var(--i);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+#gigs::backdrop{background:rgba(20,6,20,.62)}html:has(#gigs[open]){overflow:hidden}
+#gigs h2{margin:0 0 14px;font-size:min(32px,7vw);font-weight:900;font-stretch:expanded;line-height:1;letter-spacing:-.02em}
+#gigs ol{list-style:none;margin:0;padding:0}
+#gigs li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;padding:10px 0;border-top:1px solid rgba(255,255,255,.18);font-size:18px}
+#gigs li[hidden]{display:none}#gigs li span{color:#FFC9A8}
+#gigs p{margin:18px 0 20px;font-size:16px;text-wrap:pretty}#gigs .btn{width:100%}
 
 nav{position:fixed;z-index:3;right:calc(var(--pad) - 16px);top:50%;transform:translateY(-50%);color:var(--nav,var(--ink));transition:color .4s,opacity .3s}
 nav a{display:grid;place-items:center;width:44px;height:44px;border-radius:22px}
@@ -82,7 +90,7 @@ nav a[aria-current]::before{height:28px;background:currentColor}
 <canvas id="scene" aria-hidden="true"></canvas>
 <header><a href="#hjem">raggan.no</a></header>
 <main>
-  <section class="page" id="hjem" style="--c:#F1F2F6;--i:#12141C;--k:8.9">
+  <section class="page" id="hjem" style="--c:#0E0F15;--i:#FFFFFF;--k:8.9">
     <h1>raggan.no</h1>
     <div class="foot">
       <p>Små hverdagsapper og kortspill, laget av Jeppe.</p>
@@ -128,11 +136,30 @@ nav a[aria-current]::before{height:28px;background:currentColor}
   <section class="page" id="dj" style="--c:#F2A08C;--i:#32102F;--n:#FFFFFF;--k:7.84;--s:extra-expanded">
     <h2>DJ Jeppe</h2>
     <div class="foot">
-      <p>Groovy feelgood house fra Hemsedal og Oslo. Send meg en melding på Instagram, så finner vi en dato.</p>
-      <div class="go"><a class="btn" href="https://www.instagram.com/jeppehr/">Book på Instagram</a><a class="btn" href="https://soundcloud.com/jeppehr">Hør på SoundCloud</a></div>
+      <div><p>Groovy feelgood house fra Hemsedal og Oslo.</p>
+      <p id="neste" hidden></p></div>
+      <div class="go"><button class="btn line" type="button" id="datoer">Se spilledatoer</button><a class="btn" href="https://www.instagram.com/jeppehr/">Book på Instagram</a><a class="btn" href="https://soundcloud.com/jeppehr">Hør på SoundCloud</a></div>
     </div>
   </section>
 </main>
+<dialog id="gigs" aria-labelledby="gigs-t">
+  <h2 id="gigs-t">Her spiller jeg</h2>
+  <ol>
+    <!-- data-til er siste kveld. Datoer som er passert, skjules av forside.js. -->
+    <li data-til="2026-12-30"><b>30. desember</b><span>Boiler Arena, Stavkroa</span></li>
+    <li data-til="2027-01-16"><b>15. og 16. januar</b><span>Skarsnuten</span></li>
+    <li data-til="2027-01-23"><b>22. og 23. januar</b><span>Skarsnuten</span></li>
+    <li data-til="2027-02-19"><b>19. februar</b><span>Stavkroa</span></li>
+    <li data-til="2027-02-27"><b>26. og 27. februar</b><span>Skarsnuten</span></li>
+    <li data-til="2027-03-06"><b>5. og 6. mars</b><span>Skarsnuten</span></li>
+    <li data-til="2027-04-03"><b>3. april</b><span>Stavkroa</span></li>
+    <li data-til="2027-04-10"><b>9. og 10. april</b><span>Skarsnuten</span></li>
+    <li data-til="2027-04-24"><b>24. april</b><span>Stavkroa</span></li>
+    <li data-til="2027-04-30"><b>30. april</b><span>Skarsnuten</span></li>
+  </ol>
+  <p>Vil du booke meg? Send en melding på <a href="https://www.instagram.com/jeppehr/">Instagram</a>, så finner vi en dato.</p>
+  <button class="btn" type="button">Lukk</button>
+</dialog>
 <nav aria-label="Sidene">
   <a href="#hjem" aria-label="Forsiden" aria-current="true"></a>
   <a href="#gulbolle" aria-label="Gul bolle"></a>

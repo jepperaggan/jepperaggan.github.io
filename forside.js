@@ -83,19 +83,26 @@ addEventListener('touchmove', e => {
 }, { passive: false });
 addEventListener('touchend', letGo); addEventListener('touchcancel', letGo);
 
-let lastWheel = 0, lastMag = 0, way = 0, spent = false;
+// Ett sveip på trackpaden flytter høyst én side. Etter fingeren kommer et langt etterslep, og det kan være
+// ujevnt eller ha hull. Derfor låses hjulet når siden er bestemt, til du løfter og begynner på nytt.
+let lastWheel = -1e4, locked = false, tail = false, way = 0, flow = 0, low = 0, moved = 0;
+const lock = () => { locked = true; low = flow };
 addEventListener('wheel', e => {
   if (!pager() || e.ctrlKey || zoomed()) return;
   e.preventDefault();
-  const dy = e.deltaY * [1, 16, pageH][e.deltaMode], mag = Math.abs(dy), now = performance.now();
-  // Etterslepet fra trackpaden teller ikke når siden er nådd, bare en ny bevegelse gjør det.
-  const fresh = now - lastWheel > 140 || (spent && mag > lastMag * 1.4 + 4);
-  lastWheel = now; lastMag = mag;
-  if (fresh) { spent = false; grab() }
-  if (spent || !dy) return;
-  way = Math.sign(dy); pull(dy);
+  const dy = e.deltaY * [1, 16, pageH][e.deltaMode], mag = Math.abs(dy), gap = e.timeStamp - lastWheel;
+  if (!dy) return;
+  lastWheel = e.timeStamp;
+  flow = gap > 180 ? mag : mix(flow, mag, .3); low = Math.min(low, flow);
+  // Nytt sveip: en pause, motsatt vei, eller tydelig ny fart etter at siden er kommet på plass
+  const again = locked && (Math.sign(dy) !== way && mag > 3 || Math.abs(base - pos) < .1 && flow > low * 2.5 + 12);
+  if (gap > 180 || again) { locked = false; moved = 0; tail = gap > 180 && gap < 900; if (!tail) grab() }
+  if (locked) return;
+  way = Math.sign(dy);
+  if (tail) { if (Math.abs(moved += dy) < 14) return; tail = false; grab() } // siste rest av forrige sveip skal ikke bla
+  pull(dy);
   clearTimeout(wheelEnd); wheelEnd = 0;
-  if (aim === lo || aim === hi) { spent = true; base = aim } else wheelEnd = setTimeout(() => { wheelEnd = 0; release(way * .0004) }, 180);
+  if (aim === lo || aim === hi) { base = aim; lock() } else wheelEnd = setTimeout(() => { wheelEnd = 0; lock(); release(way * .0004) }, 180);
 }, { passive: false });
 addEventListener('keydown', e => {
   if (!pager() || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -110,6 +117,16 @@ pages.forEach((s, i) => s.addEventListener('focusin', () => { if (base !== i || 
 addEventListener('resize', () => { pageH = pages[0].offsetHeight; if (pager()) scrollTo(0, pos * pageH) });
 const setPager = () => root.classList.toggle('pager', pager());
 calm.addEventListener('change', setPager); setPager();
+
+/* ---------- Spilledatoer ---------- */
+{
+  const box = document.getElementById('gigs'), next = document.getElementById('neste'), today = new Date().toLocaleDateString('sv');
+  const dates = [...box.querySelectorAll('li')], ahead = dates.filter(li => !(li.hidden = li.dataset.til < today));
+  if (ahead.length) { next.textContent = `Neste: ${ahead[0].children[0].textContent}, ${ahead[0].children[1].textContent}.`; next.hidden = false } else document.getElementById('datoer').hidden = true;
+  document.getElementById('datoer').onclick = () => box.showModal();
+  box.onclick = e => { const r = box.getBoundingClientRect(); if (e.target.matches('button') || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) box.close() };
+  for (const t of ['touchstart', 'touchmove', 'wheel', 'keydown']) box.addEventListener(t, e => e.stopPropagation(), { passive: true }); // sidene bak skal stå stille
+}
 
 /* ---------- Farger og tekst ---------- */
 const bgs = pages.map(s => s.style.getPropertyValue('--c').trim()), inks = pages.map(s => s.style.getPropertyValue('--i').trim());
@@ -157,12 +174,12 @@ async function start() {
   let seed = 7; const rnd = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * seed / 2147483647 };
 
   /* ---------- Ballen / bollen / sola ---------- */
-  const ABSORB = 'vec3(2.1, 6.4, 4.4)', wet = { value: 0 };
+  const ABSORB = 'vec3(2.6, 8.6, 7.1)', wet = { value: 0 };
   const R = 1.3, ball = new T.Group(), lack = new T.MeshPhysicalMaterial({ color: '#FFCB00', roughness: .32, clearcoat: 1, clearcoatRoughness: .06, side: T.DoubleSide });
   lack.onBeforeCompile = s => { // wet = 1: samme vin i dråpen som i glasset
     s.uniforms.wet = wet;
     s.fragmentShader = 'uniform float wet;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .4, .45) * exp(-${ABSORB} * abs(dot(normal, normalize(vViewPosition))) * 1.1), wet);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.7, .3, .28) * exp(-${ABSORB} * abs(dot(normal, normalize(vViewPosition))) * 1.3), wet);`);
   };
   const half = (() => {
     const pts = [], th = .1, n = 40;
@@ -208,7 +225,7 @@ async function start() {
     const g = new T.Mesh(new T.LatheGeometry(pts, 96), new T.MeshPhysicalMaterial({ color: '#fff', roughness: 0, transmission: 1, thickness: .45, ior: 1.48, dispersion: 1.5, envMapIntensity: 1.25 }));
     glass.add(g);
   }
-  const A = 56, V = 18, C = 7, wineGeo = new T.BufferGeometry(), wineRows = V + C;
+  const A = 64, V = 18, C = 22, wineGeo = new T.BufferGeometry(), wineRows = V + C;
   wineGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(wineRows * (A + 1) * 3), 3));
   { const ix = []; for (let r = 0; r < wineRows - 1; r++) for (let a = 0; a < A; a++) { const i = r * (A + 1) + a, j = i + A + 1; ix.push(i, j, i + 1, i + 1, j, j + 1) } wineGeo.setIndex(ix) }
   wineGeo.setAttribute('top', new T.BufferAttribute(Float32Array.from({ length: wineRows * (A + 1) }, (_, n) => Math.max(0, (Math.floor(n / (A + 1)) - V + 1) / C)), 1));
@@ -217,31 +234,72 @@ async function start() {
     vertexShader: `attribute float top; varying float vTop, vR; varying vec3 vN, vV;
       void main() { vTop = top; vR = length(position.xz); vec4 m = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
     fragmentShader: `uniform vec3 back; varying float vTop, vR; varying vec3 vN, vV;
+      float lamp(vec3 r, vec3 d, float w) { return smoothstep(1. - w, 1. - w * .4, dot(r, normalize(d))); }
       void main() {
         vec3 n = normalize(vN), v = normalize(vV); if (dot(n, v) < 0.) n = -n;
-        float face = dot(n, v), surface = step(.0001, vTop);
-        float deep = mix(2. * vR * face, .28 + 1.9 * smoothstep(0., .55, vTop), surface);
-        vec3 c = back * exp(-${ABSORB} * deep) + vec3(.016, .0008, .0045);
-        float glow = pow(max(dot(n, normalize(vec3(.55, -.75, .35))), 0.), 3.) * (1. - surface); // lyset samler seg nede på skyggesiden
-        c += vec3(.085, .001, .012) * glow;
-        c += vec3(.05, .012, .02) * surface * pow(1. - face, 3.);
+        float face = dot(n, v), surface = step(.0001, vTop), F = .03 + .97 * pow(1. - face, 5.);
+        float deep = mix(2. * vR * face, .34 + 1.9 * smoothstep(0., .5, vTop), surface);
+        vec3 c = back * vec3(.95, .6, .5) * exp(-${ABSORB} * deep) + vec3(.0075, .0004, .0012);
+        float glow = pow(max(dot(n, normalize(vec3(.55, -.75, .35))), 0.), 4.) * (1. - surface); // lyset samler seg nede på skyggesiden
+        c += vec3(.07, .0015, .003) * glow;
+        // Blank væske: studiolampene speiler seg, og ringene på overflaten bryter speilbildet
+        vec3 r = reflect(-v, n);
+        float light = lamp(r, vec3(-.3, .72, -.62), .1) + lamp(r, vec3(-.5, .8, .4), .09) + .6 * lamp(r, vec3(.95, .12, .1), .05);
+        c += mix(vec3(.05, .035, .035), vec3(.62, .55, .55), surface) * light * (F + .12) + back * F * .16 * surface;
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
   wine.frustumCulled = false; glass.add(wine);
-  function pour(level, tx, tz) {
+  function pour(level, tx, tz, ring = 0, t = 0) { // ring = hvor urolig overflaten er
     wine.visible = level > .03; if (!wine.visible) return;
     const P = wineGeo.attributes.position; let n = 0;
     for (let r = 0; r < wineRows; r++) for (let a = 0; a <= A; a++) {
       const th = a / A * Math.PI * 2, cx = Math.cos(th), sz = Math.sin(th), rim = radius(level);
-      const surf = clamp(level + rim * (cx * tx + sz * tz), .02, 2.05), y = r < V ? surf * r / (V - 1) : mix(surf, level, (r - V + 1) / C);
+      const surf = clamp(level + rim * (cx * tx + sz * tz), .02, 2.05), q = r < V ? 0 : (r - V + 1) / C;
+      const y = (r < V ? surf * r / (V - 1) : mix(surf, level, q)) + (q && ring * (Math.cos((1 - q) * 15 - t * 170) * (.35 + q * q) + .5 * Math.sin(3 * th + t * 60) * q * (1 - q) * 4) * Math.min(1, q * 6));
       const rad = (r < V ? radius(y) : radius(surf) * (1 - (r - V + 1) / C)) * .985;
       P.setXYZ(n++, cx * rad, y + .012, sz * rad);
     }
     P.needsUpdate = true; wineGeo.computeVertexNormals();
   }
   world.add(glass); wine.castShadow = true;
+
+  /* Strålen, kronen og dråpene. Alt er en funksjon av p, så spruten går baklengs når du sveiper tilbake. */
+  const juice = new T.MeshPhysicalMaterial({ color: '#4C0310', emissive: '#180003', roughness: .3, specularIntensity: .35, clearcoat: .75, clearcoatRoughness: .02, envMapIntensity: .55, side: T.DoubleSide });
+  juice.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      diffuseColor.rgb *= mix(vec3(2.6, 1.5, 1.7), vec3(.55), abs(dot(normal, normalize(vViewPosition))));`) }; // lysere rød i kantene, der væsken er tynn
+  const grid = (cols, rows) => { // et rør vi former selv hvert bilde
+    const g = new T.BufferGeometry(), ix = []; g.setAttribute('position', new T.BufferAttribute(new Float32Array((cols + 1) * rows * 3), 3));
+    for (let r = 0; r < rows - 1; r++) for (let a = 0; a < cols; a++) { const i = r * (cols + 1) + a, j = i + cols + 1; ix.push(i, i + 1, j, i + 1, j + 1, j) } g.setIndex(ix);
+    const m = new T.Mesh(g, juice); m.frustumCulled = false; m.castShadow = true; m.visible = false;
+    m.form = f => { const P = g.attributes.position; let n = 0; for (let r = 0; r < rows; r++) for (let a = 0; a <= cols; a++) P.setXYZ(n++, ...f(r / (rows - 1), a % cols / cols * Math.PI * 2)); P.needsUpdate = true; g.computeVertexNormals() };
+    return m;
+  };
+  const jet = grid(18, 40), crown = grid(88, 14), DROPS = 46, spray = new T.InstancedMesh(new T.SphereGeometry(1, 14, 10), juice, DROPS); world.add(jet); glass.add(crown, spray);
+  spray.frustumCulled = false; spray.castShadow = true;
+  const flung = Array.from({ length: DROPS }, (_, i) => ({ a: i * 2.4 + rnd(-.3, .3), out: rnd(.35, 1.25), up: i % 7 ? rnd(2.2, 4.4) : rnd(5, 5.9), at: i < 30 ? rnd(.7, .725) : rnd(.74, .86), size: rnd(.016, .052) * (i % 5 ? 1 : 1.35) })), DM = new T.Matrix4();
+  function splash(p, level, top) {
+    const on = p > .59 && p < .96, inside = y => y < 2.08 ? radius(clamp(y, 0, 2.08)) * .95 : 9;
+    jet.visible = on; crown.visible = p > .7 && p < .87; spray.visible = p > .7 && p < .98;
+    if (jet.visible) { // tyngdekraften strekker strålen tynnere nedover
+      const front = clamp((p - .6) / .1), tail = clamp((p - .855) / .09), floor = glass.position.y + level * .98 + .02, hi = mix(top, floor, tail * tail), lo = Math.max(floor, mix(top, floor - .02, front * front));
+      if (hi - lo < .02) jet.visible = false; else jet.form((u, th) => { const y = mix(hi, lo, u), end = Math.min(1, u * 7 + (tail ? 0 : 1), front < 1 ? (1 - u) * 9 : 1), r = (.115 / Math.sqrt(1 + (top - y) * 1.1) + Math.sin(y * 8 + p * 150) * .009 + Math.sin(th * 2 + y * 5) * .008) * Math.sqrt(end) * Math.min(1, ball.scale.x * 3 + u * 5) + .001; return [Math.cos(th) * r, y, Math.sin(th) * r] });
+    }
+    if (crown.visible) {
+      const t = (p - .7) / .17, tall = .78 * Math.sin(Math.PI * t ** .72), wide = .16 + .62 * t ** .55;
+      crown.form((u, th) => {
+        const tip = 1 + u ** 2 * (.24 * Math.cos(7 * th + 1) + .1 * Math.cos(11 * th) + .16 * Math.cos(3 * th + 2)), y = level - .03 + tall * u * tip, r = Math.min(wide * (.86 + .5 * u * u) * (1 + .05 * Math.cos(9 * th + 1) * u), inside(y));
+        return [Math.cos(th) * r, y, Math.sin(th) * r];
+      });
+    }
+    if (spray.visible) {
+      flung.forEach((d, i) => {
+        const t = (p - d.at) * 8.5, y = level * .8 + d.up * t - 5 * t * t, far = .1 + d.out * t, vy = d.up - 10 * t, r = i % 7 ? Math.min(far, inside(y)) : far, k = t <= 0 || (y < level && r < .95) || y < -3 ? 0 : d.size * Math.min(1, t * 9);
+        DM.makeScale(k, k * (1 + Math.min(1.3, Math.abs(vy) * .22)), k).setPosition(Math.cos(d.a) * r, y, Math.sin(d.a) * r); spray.setMatrixAt(i, DM);
+      }); spray.instanceMatrix.needsUpdate = true;
+    }
+  }
 
   /* ---------- Kort og mobiler ---------- */
   const SUIT = {
@@ -489,10 +547,82 @@ async function start() {
   popArm.hand.rotation.y = .35; shade(me);
   const poleL = new T.Vector3(-1, -.35, -.2), poleR = new T.Vector3(.75, -1, .1);
 
+  /* ---------- Velkomst: raggan.no i tykke, blanke bokstaver. Formen spores fra skriften, så vi slipper en egen 3D-font ---------- */
+  const letters = new T.Group(), hops = []; scene.add(letters);
+  const FS = 220, glyphs = {}, pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  function glyph(ch) {
+    if (glyphs[ch]) return glyphs[ch];
+    const font = `900 ${FS}px Anybody, sans-serif`, w = FS * 1.4 | 0, h = FS * 1.5 | 0, ox = 30, oy = FS; pen.canvas.width = w; pen.canvas.height = h; pen.font = font; pen.fillText(ch, ox, oy);
+    const adv = pen.measureText(ch).width / FS, D = pen.getImageData(0, 0, w, h).data, at = (x, y) => D[(y * w + x) * 4 + 3], next = new Map(), pt = new Map();
+    // Marching squares: hver kant mellom innside og utside får én etterfølger, så konturene kan følges rundt
+    const SEG = { 1: 'LB', 2: 'BR', 3: 'LR', 4: 'RT', 5: 'LBRT', 6: 'BT', 7: 'LT', 8: 'TL', 9: 'TB', 10: 'TLBR', 11: 'TR', 12: 'RL', 13: 'RB', 14: 'BL' };
+    for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+      const a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), d = at(x, y + 1), k = SEG[(a > 127) * 8 + (b > 127) * 4 + (c > 127) * 2 + (d > 127)]; if (!k) continue;
+      const cut = (p, q) => (127.5 - p) / (q - p), edge = e => {
+        const id = e === 'T' ? `${x},${y},h` : e === 'B' ? `${x},${y + 1},h` : e === 'L' ? `${x},${y},v` : `${x + 1},${y},v`;
+        pt.set(id, e === 'T' ? [x + cut(a, b), y] : e === 'B' ? [x + cut(d, c), y + 1] : e === 'L' ? [x, y + cut(a, d)] : [x + 1, y + cut(b, c)]); return id };
+      for (let i = 0; i < k.length; i += 2) next.set(edge(k[i]), edge(k[i + 1]));
+    }
+    const thin = (p, tol) => { // Douglas-Peucker: rette strekninger blir to punkter
+      const [a, b] = [p[0], p.at(-1)], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; let far = 0, k = 0;
+      for (let i = 1; i < p.length - 1; i++) { const d = L > 1 ? Math.abs(dx * (p[i][1] - a[1]) - dy * (p[i][0] - a[0])) / L : Math.hypot(p[i][0] - a[0], p[i][1] - a[1]); if (d > far) { far = d; k = i } }
+      return far > tol ? [...thin(p.slice(0, k + 1), tol).slice(0, -1), ...thin(p.slice(k), tol)] : [a, b] };
+    const loops = [];
+    while (next.size) { const p = []; let e = next.keys().next().value; while (next.has(e)) { p.push(pt.get(e)); const n = next.get(e); next.delete(e); e = n } if (p.length > 12) { p.push(p[0]); loops.push(thin(p, .2)) } }
+    // Blås formen opp: høyden følger avstanden til kanten, som en ballong
+    const st = 4, gw = Math.floor((w - 1) / st), gh = Math.floor((h - 1) / st), EDGE = .088, TALL = .115; let F = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const x = i * st, y = j * st; let best = 1e9;
+      for (const l of loops) for (let k = 1; k < l.length; k++) { const ax = l[k - 1][0], ay = l[k - 1][1], dx = l[k][0] - ax, dy = l[k][1] - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)), d = (ax + dx * t - x) ** 2 + (ay + dy * t - y) ** 2; if (d < best) best = d }
+      F[j * gw + i] = Math.sqrt(best) / FS * (at(x, y) > 127 ? 1 : -1);
+    }
+    for (let n = 0; n < 2; n++) { const G = F.slice(); for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const k = j * gw + i; G[k] = (F[k] * 4 + (F[k - 1] + F[k + 1] + F[k - gw] + F[k + gw]) * 2 + F[k - gw - 1] + F[k - gw + 1] + F[k + gw - 1] + F[k + gw + 1]) / 16 } F = G }
+    const P = [], N = [], cell = st / FS, corner = (i, j) => { const k = j * gw + i; return { d: F[k], x: (i * st - ox) / FS - adv / 2, y: (oy - j * st) / FS, u: (F[k + 1] - F[k - 1]) / 2 / cell, v: (F[k - gw] - F[k + gw]) / 2 / cell } };
+    const put = (c, side) => { const e = 1 - clamp(c.d / EDGE), z = Math.sqrt(1 - e * e), L = Math.hypot(c.u * e, c.v * e, z * EDGE / TALL) || 1; P.push(c.x, c.y, side * z * TALL); N.push(-c.u * e / L, -c.v * e / L, side * z * EDGE / TALL / L) };
+    for (let j = 1; j < gh - 2; j++) for (let i = 1; i < gw - 2; i++) {
+      const q = [corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)], poly = [];
+      q.forEach((c, k) => { const e = q[(k + 1) % 4]; if (c.d > 0) poly.push(c); if (c.d > 0 !== e.d > 0) { const t = c.d / (c.d - e.d); poly.push({ d: 0, x: mix(c.x, e.x, t), y: mix(c.y, e.y, t), u: mix(c.u, e.u, t), v: mix(c.v, e.v, t) }) } });
+      for (let k = 2; k < poly.length; k++) { put(poly[0], 1); put(poly[k - 1], 1); put(poly[k], 1); put(poly[0], -1); put(poly[k], -1); put(poly[k - 1], -1) }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3));
+    return glyphs[ch] = { g, adv };
+  }
+  [...'raggan.no'].forEach((ch, i) => {
+    if (ch === '.') return hops.push({ j: 1 });
+    const m = new T.Mesh(glyph(ch).g, new T.MeshPhysicalMaterial({ color: ['#0B36F0', '#FF6F92', '#067A48', '#E3200C', '#2FA4FF', '#FF5518', '', '#F2EFEA', '#0B36F0'][i], roughness: .35, envMapIntensity: .8, clearcoat: 1, clearcoatRoughness: .05 }));
+    m.castShadow = m.receiveShadow = true; letters.add(m); hops.push({ m, j: 1, out: new T.Vector3(), spin: new T.Vector3(rnd(-3, 3), rnd(-2.4, 2.4), rnd(-2.2, 2.2)) });
+  });
+  // Billig glass til velkomstsiden, som tegnes hele tiden: bare kanter og lysstriper
+  const thinGlass = new T.ShaderMaterial({ transparent: true, depthWrite: false,
+    vertexShader: 'varying vec3 vN, vV;void main(){vec4 m=modelViewMatrix*vec4(position,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}',
+    fragmentShader: `varying vec3 vN, vV;
+      float lamp(vec3 r, vec3 d, float w) { return smoothstep(1. - w, 1. - w * .5, dot(r, normalize(d))); }
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vV), r = reflect(-v, n); float rim = pow(1. - abs(dot(n, v)), 2.6);
+        float light = lamp(r, vec3(-5., 4., 5.), .05) + .7 * lamp(r, vec3(9., 1., 3.), .06);
+        gl_FragColor = vec4(mix(vec3(.62, .74, 1.), vec3(1.), light), clamp(.045 + rim * .75 + light * .6, 0., .95));
+      }` }), realGlass = glass.children[0].material;
+  let em = 1;
+  function setType() { // én linje på brede skjermer, tre på høye
+    const U = 24 * Math.tan(Math.PI / 12), k = U / H, pad = parseFloat(getComputedStyle(pages[0]).paddingLeft), foot = feet[0].offsetTop, rows = narrow ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]] : [[0, 1, 2, 3, 4, 5, 6, 7, 8]], text = 'raggan.no';
+    const adv = i => i === 6 ? .34 : glyph(text[i]).adv + .015, wide = rows.map(r => r.reduce((a, i) => a + adv(i), 0)), pitch = .8;
+    const topY = narrow ? 34 : 0, room = foot - topY - (narrow ? 30 : 0);
+    em = Math.min((W - 2 * pad) / Math.max(...wide), room / (narrow ? .62 + pitch * 2 + .75 : 1.5)) * k;
+    const tall = (.56 + pitch * (rows.length - 1)) * em, mid = (H / 2 - topY - room / 2) * k + (narrow ? -.02 : .04) * em;
+    rows.forEach((r, q) => { let x = -wide[q] * em / 2; const y = mid + tall / 2 - .56 * em - q * pitch * em;
+      r.forEach(i => { const a = adv(i) * em, o = hops[i]; o.x = x + a / 2; o.y = y; x += a; if (i === 6) { dot = { x: o.x / U, y: (y + .15 * em) / U, r: .15 * em / U }; o.y += .15 * em } }) });
+    hops.forEach((o, i) => o.out?.set(o.x - hops[6].x || .4, (i % 2 ? 1 : -.55) * 1.6 + o.y * .6, 0).normalize());
+  }
+
   /* ---------- Sideflatene og titlene ligger i scenen, så gjenstandene kaster skygge på dem og glasset bryter dem ----------
      Tittelen er tett (ikke gjennomsiktig): bare tette flater er synlige gjennom glasset. */
   const flat = new T.PlaneGeometry(1, 1);
   const sheets = pages.map((s, i) => { const m = new T.Mesh(flat, new T.MeshBasicMaterial({ color: bgs[i], toneMapped: false })); m.position.z = -2.25; scene.add(m); return m });
+  { // Et svakt blått lys bak bokstavene; kornet hindrer striper i overgangen
+    const m = sheets[0].material; m.color.set('#fff'); m.map = paint(512, 512, (c, w, h) => {
+      const g = c.createRadialGradient(w / 2, h * .42, 0, w / 2, h * .42, w * .62); g.addColorStop(0, '#26356F'); g.addColorStop(.45, '#171D3A'); g.addColorStop(1, bgs[0]); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      const d = c.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { const k = rnd(-1.5, 1.5); d.data[i] += k; d.data[i + 1] += k; d.data[i + 2] += k } c.putImageData(d, 0, 0) });
+  }
   const titles = pages.map((s, i) => {
     const m = new T.Mesh(flat, new T.ShaderMaterial({ toneMapped: false, uniforms: { map: { value: null }, a: { value: new T.Color(bgs[i]) }, b: { value: new T.Color(inks[i]) } },
       vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -519,13 +649,10 @@ async function start() {
       const el = m.userData.h2, size = parseFloat(getComputedStyle(el).fontSize), w = el.offsetWidth, h = Math.ceil(size * 1.3), k = Math.min(2, devicePixelRatio);
       m.material.uniforms.map.value?.dispose();
       const map = paint(w * k, h * k, c => { c.scale(k, k); c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = `900 ${pages[i].style.getPropertyValue('--s').trim() || 'extra-expanded'} ${size}px Anybody, sans-serif`; if ('letterSpacing' in c) c.letterSpacing = -.03 * size + 'px'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        if (i) return c.fillText(el.textContent, w / 2, h / 2, w);
-        // I «raggan.no» er den gule ballen punktumet
-        const [a, b] = el.textContent.split('.'), wa = c.measureText(a).width, gap = size * .4, x = (w - wa - gap - c.measureText(b).width) / 2, rad = size * .165;
-        c.textAlign = 'left'; c.fillText(a, x, h / 2); c.fillText(b, x + wa + gap, h / 2);
-        dot = { x: x + wa + gap * .47 - w / 2, y: -(c.measureText('n').actualBoundingBoxDescent - rad), r: rad } });
+        c.fillText(el.textContent, w / 2, h / 2, w) });
       map.colorSpace = T.NoColorSpace; m.material.uniforms.map.value = map; m.scale.set(w * px, h * px, 1); m.userData.y = pages[0].offsetHeight / 2 - (el.offsetTop + el.offsetHeight / 2);
     });
+    setType();
     mount.scale.x = narrow ? .55 : 1; // På høye skjermer skal fjellet være mørkt fra teksten og ned
     const text = 1 - feet[LAST].offsetTop / H; lift0 = narrow ? Math.max(0, text - .35) * 17 : 0;
     mount.material.uniforms.dim.value.set(narrow ? text - .02 : .12, narrow ? text + .22 : .46, renderer.domElement.height); sky.scale.set(24.8 * cam.aspect * 1.05, 24.8, 1);
@@ -534,12 +661,12 @@ async function start() {
   }
 
   /* ---------- Scenen som funksjon av p ---------- */
-  const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60;
+  const yellow = new T.Color('#FFCB00'), red = new T.Color('#8E0F33'), felt = new T.Color('#17805F'), ember = new T.Color('#FFB52E'), dusk = new T.Color('#FFD0B4'), BPS = 122 / 60, HANG = 2.15;
   let mx = 0, my = 0, tmx = 0, tmy = 0, slosh = 0, clock = 0, dirty = true, intro = calm.matches || scrollY > 10 ? 1 : 0;
   function pose(p) {
     const pageH = pages[0].offsetHeight;
-    titles.forEach((m, i) => { const d = p + 1 - i; m.position.y = (m.userData.y + d * pageH) * px; m.visible = Math.abs(d) < 1;
-      sheets[i].position.y = d * pageH * px; sheets[i].visible = m.visible && i < LAST });
+    titles.forEach((m, i) => { const d = p + 1 - i; m.position.y = (m.userData.y + d * pageH) * px; const on = Math.abs(d) < 1; m.visible = on && i > 0;
+      sheets[i].position.y = d * pageH * px; sheets[i].visible = on && i < LAST });
     const n = clamp(Math.floor(p + 1), 0, LAST - 1), f = seg(p + 1 - n, .2, .8), K = mix(spots[n].k, spots[n + 1].k, f), Y = mix(spots[n].y, spots[n + 1].y, f) + (narrow ? .1 : 0);
     const TAN = Math.tan(Math.PI / 12), U = 24 * TAN, dj = p - 4;
     world.scale.setScalar(K); world.position.y = Y;
@@ -548,25 +675,24 @@ async function start() {
 
     // Gul bolle: åpen i ro, lukker seg til en ball, blir rød og faller i glasset
     const openA = seg(p, -.46, -.05) * (1 - seg(p, .06, .4)), sunIn = seg(p, 3.45, 3.75), uv = seg(p, 3.6, 3.97) * (1 - seg(dj, .02, .24));
-    ball.visible = p < .84 || (p > 1.3 && p < 1.64) || p > 3.45;
-    const toRed = seg(p, .34, .5), fall = clamp((p - .62) / .2), drop = fall * fall;
-    lid.morphTargetInfluences[0] = p < 1 ? seg(p, .47, .61) : 0;
-    lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1;
+    ball.visible = p < .9 || (p > 1.3 && p < 1.64) || p > 3.45;
+    const toRed = seg(p, .34, .5), drained = seg(p, .66, .9);
+    lid.morphTargetInfluences[0] = p < 1 ? seg(p, .5, .61) : 0;
+    lack.emissive.set(0); lack.envMapIntensity = 1; lack.clearcoat = 1; lack.specularIntensity = 1;
     if (p < 0) { // Punktumet i raggan.no løsner, vokser og blir til bollen
-      const t = seg(p, -.95, -.38), b = 1 - intro, hop = Math.abs(Math.cos(intro ** 1.6 * Math.PI * 2.5)) * b ** 1.4;
-      const y0 = (titles[0].userData.y + dot.y) / H;
-      place(mix(dot.x / H, 0, t), mix(y0, Y / U, t) + hop * (.5 - y0 + .1) + Math.sin(t * Math.PI) * .1, mix(dot.r / H, R * K / U, t));
+      const t = seg(p, -.95, -.38), n = clamp((intro - .35) / .65), b = 1 - n, hop = Math.abs(Math.cos(n ** 1.6 * Math.PI * 2.5)) * b ** 1.4, jump = Math.sin(hops[6].j * Math.PI) * .12 * (1 - t);
+      place(mix(dot.x, 0, t), mix(dot.y, Y / U, t) + hop * (.6 - dot.y) + jump + Math.sin(t * Math.PI) * .06, mix(dot.r, R * K / U, t), .1 * (1 - t));
       ball.position.y -= .5 * openA; ball.rotation.set(openA * .42, 0, (1 - t) * 5 + b * 4);
       lack.color.copy(yellow); wet.value = 0; lack.roughness = .32;
     } else if (p < 1) {
-      ball.position.set(0, mix(mix(0, -.5, openA), 1.5, seg(p, .36, .54)) - drop * 1.95, 0);
-      ball.scale.setScalar(mix(1, .36, seg(p, .34, .52)) * (1 - seg(p, .76, .84)) + .0001);
-      ball.rotation.set(openA * .42, seg(p, .1, .6) * Math.PI * 2, 0);
-      lack.color.copy(yellow).lerp(red, toRed); wet.value = toRed; lack.roughness = mix(.32, .06, toRed);
+      ball.position.set(0, mix(mix(0, -.5, openA), HANG, seg(p, .36, .54)), 0);
+      ball.scale.setScalar(mix(1, .36, seg(p, .34, .52)) * Math.cbrt(1 - drained) + .0001);
+      ball.rotation.set(openA * .42, seg(p, .1, .6) * Math.PI * 2, seg(p, .4, .5) * Math.PI); // spissen peker ned, og derfra renner vinen
+      lack.color.copy(yellow).lerp(red, toRed); wet.value = toRed; lack.roughness = mix(.32, .06, toRed); lack.specularIntensity = 1 - .8 * toRed; lack.envMapIntensity = 1 - .3 * toRed;
     } else if (p < 2) {
       const up = seg(p, 1.3, 1.5), out = seg(p, 1.5, 1.64);
       ball.position.set(0, mix(-.4, 0, up), 0); ball.scale.set(mix(.1, .6, up) * (1 - out) + .0001, mix(.1, .6, up) * (1 + out * .6), mix(.1, .6, up) * (1 - out) + .0001);
-      ball.rotation.set(0, up * 4, 0); lack.color.copy(red).lerp(felt, seg(p, 1.4, 1.55)); wet.value = 1 - seg(p, 1.4, 1.55); lack.roughness = mix(.32, .06, wet.value);
+      ball.rotation.set(0, up * 4, 0); lack.color.copy(red).lerp(felt, seg(p, 1.4, 1.55)); wet.value = 1 - seg(p, 1.4, 1.55); lack.roughness = mix(.32, .06, wet.value); lack.specularIntensity = 1 - .8 * wet.value; lack.envMapIntensity = 1 - .3 * wet.value;
     } else {
       lack.color.copy(yellow); wet.value = 0; lack.roughness = .32; ball.position.set(0, mix(-1.6, -.12, sunIn), 0); ball.scale.setScalar(sunIn * .98 + .0001); ball.rotation.set(.12, mix(-3, 0, sunIn), 0);
     }
@@ -579,26 +705,29 @@ async function start() {
     });
 
     // Vinprofil: glasset stiger opp, ballen blir til vin, glasset tømmes igjen
-    const gIn = seg(p, .36, .6), gOut = seg(p, 1.22, 1.5); glass.visible = gIn > 0 && gOut < 1;
+    jet.visible = false; const gIn = seg(p, .36, .6), gOut = seg(p, 1.22, 1.5); glass.visible = gIn > 0 && gOut < 1;
     if (glass.visible) {
-      glass.position.set(0, mix(-6, -.5, gIn) - gOut * 6, 0); glass.rotation.set(.2, 0, Math.sin(clamp((p - .7) / .5) * Math.PI * 2) * .1 + gOut * .5);
-      const wave = Math.sin(clamp((p - .74) / .26) * Math.PI * 5) * (1 - seg(p, .74, 1)) * .32;
-      pour(1.12 * seg(p, .74, .95) * (1 - seg(p, 1.08, 1.36)), wave - mx * .12 + slosh, wave * .5 - my * .08);
+      glass.scale.setScalar(1); glass.position.set(0, mix(-6, -.5, gIn) - gOut * 6, 0); glass.rotation.set(.2, 0, Math.sin(clamp((p - .7) / .5) * Math.PI * 2) * .1 + gOut * .5);
+      const calmer = 1 - seg(p, .8, 1), wave = Math.sin(clamp((p - .72) / .28) * Math.PI * 5) * calmer * .24, level = 1.12 * seg(p, .69, .93) * (1 - seg(p, 1.08, 1.36));
+      pour(level, wave - mx * .12 + slosh, wave * .5 - my * .08, .075 * seg(p, .7, .74) * calmer * Math.min(1, level * 2), p);
+      splash(p, level, HANG - R * 1.12 * ball.scale.x);
     }
 
     // Uten kortstokk: bunken med mobiler brer seg ut som en hånd, og snur seg
     phones.visible = p > 1.52 && p < 2.5;
     if (phones.visible) {
+      phones.children.forEach(g => g.visible = true);
       const o = seg(p, 1.64, 1.95) * (1 - seg(p, 2.05, 2.32)), s = seg(p, 1.52, 1.68);
-      phones.scale.setScalar(s + .0001); phones.position.y = -.1 - o * .12; phones.rotation.set(0, mix(-2.6, 0, s) + seg(p, 2.3, 2.5) * Math.PI / 2, 0);
+      phones.scale.setScalar(s + .0001); phones.position.set(0, -.1 - o * .12, 0); phones.rotation.set(0, mix(-2.6, 0, s) + seg(p, 2.3, 2.5) * Math.PI / 2, 0);
       phones.children.forEach((g, i) => { const a = -(i - 2) * .33 * o * (narrow ? .8 : 1), L = 2.1; g.position.set(-Math.sin(a) * L, Math.cos(a) * L - L, (i - 2) * .125); g.rotation.z = a });
     }
 
     // Poengark: kortstokken åpner seg til en hel rosett
     deck.visible = p > 2.5 && p < 3.56;
     if (deck.visible) {
+      deck.children.forEach(g => g.visible = true);
       const o = seg(p, 2.62, 2.96) * (1 - seg(p, 3.05, 3.34)), out = seg(p, 3.34, 3.56);
-      deck.scale.setScalar(mix(1.55, 1, o) * (1 - out) + .0001); deck.position.y = -.12;
+      deck.scale.setScalar(mix(1.55, 1, o) * (1 - out) + .0001); deck.position.set(0, -.12, 0);
       deck.rotation.set(-.32 * o, mix(-Math.PI / 2, 0, seg(p, 2.5, 2.68)) + out * Math.PI, (p - 3) * -1.4 * o);
       deck.children.forEach((g, i) => { const a = -i / N * Math.PI * 2 * o, r = 1.02 * o; g.position.set(-Math.sin(a) * r, Math.cos(a) * r, (i - N / 2) * .02); g.rotation.z = a });
     }
@@ -614,6 +743,33 @@ async function start() {
       arms.forEach(h => h.rotation.y = -h.userData.d * (1 - seg(p, 3.62, 3.86)) * 1.45);
       if (dj > .5) { const on = seg(dj, .7, .87), opp = seg(dj, .89, .99); specs.scale.setScalar(.3); specs.position.set(0, mix(mix(3, .03, on), .375, opp), mix(.395, .475, opp) + Math.sin(opp * Math.PI) * .08); specs.rotation.set((1 - on) * -.9 - opp * .42, (1 - on) * 1.2, 0) } // solas briller lander på Jeppe og skyves opp i håret
     }
+    // Velkomst: bokstavene detter på plass, tingene fra appene svever rundt, og alt skytes ut når du ruller
+    letters.visible = p < -.36; wine.material.uniforms.back.value.set(bgs[2]).multiplyScalar(letters.visible ? .5 : 1); glass.children[0].material = letters.visible ? thinGlass : realGlass;
+    if (letters.visible) {
+      const t = clamp((p + .985) / .64), fly = t * t * (2.2 - 1.2 * t), c = calm.matches ? 0 : clock, vw = U * cam.aspect / 2, vh = U / 2;
+      hops.forEach((o, i) => {
+        if (!o.m) return;
+        const q = clamp((intro * 1.75 - i * .085) / .8), land = q < .55 ? 1 - (q / .55) ** 2 : .13 * Math.sin((q - .55) / .45 * Math.PI) * (1 - q) * 2, up = Math.sin(o.j * Math.PI) * .42 * em, turn = o.j * o.j * (3 - 2 * o.j) * Math.PI * 2;
+        o.m.scale.setScalar(em); o.m.position.set(o.x + o.out.x * fly * (vw * 1.3 + 2), o.y + land * (vh + em) + up + Math.sin(c * 1.5 + i * .9) * .022 * em + o.out.y * fly * 7.5, fly * 4.5 + up * .5);
+        o.m.rotation.set(o.spin.x * fly + my * .22 + land * .5, turn + o.spin.y * fly + mx * .38 + Math.sin(c * .9 + i) * .05, o.spin.z * fly + land * o.spin.z * .3);
+      });
+      // x og y er andeler av halve skjermen, z og størrelse i scenens mål
+      const hover = (g, i, x, y, z, size) => {
+        const pop = calm.matches ? 1 : seg(intro, .45 + i * .08, .8 + i * .06), d = Math.hypot(x, y) || 1;
+        g.visible = true; g.scale.setScalar((size * pop + .0001) / K);
+        g.position.set((x * vw + x / d * fly * (vw * 1.3 + 2) + mx * z * .12) / K, (y * vh + y / d * fly * 7 + Math.sin(c * .8 + i * 2) * .09 - my * z * .1 - Y) / K, (z + fly * 3) / K);
+      };
+      const N3 = narrow, under = (dot.y - dot.r) * U, foot = (H / 2 - feet[0].offsetTop) * U / H, low = (under + foot) / 2 / vh + .012, fit = clamp((under - foot) / 1.3, .45, 1.1), s = N3 ? clamp(cam.aspect / .46, .8, 1.3) : clamp(cam.aspect / 1.6, .7, 1.1);
+      const roll = .3 + Math.sin(c * .7) * .07 + fly * 2;
+      hover(glass, 0, N3 ? .52 : .76, N3 ? low : .42, N3 ? .3 : -.9, N3 ? .36 * fit : .8 * s); glass.rotation.set(.22, 0, -roll); crown.visible = spray.visible = false; pour(1.05, Math.tan(clamp(roll, -1, 1)) + Math.sin(c * 1.4) * .06, Math.cos(c * 1.1) * .04, .012, c * .02);
+      hover(phones, 1, N3 ? -.5 : -.74, N3 ? low + .01 : .56, N3 ? .3 : -.9, N3 ? .5 * fit : 1.02 * s); phones.rotation.set(-.15 + my * .2, .5 + Math.sin(c * .6) * .2 + fly * 3, .28);
+      phones.children.forEach((g, i) => { g.visible = i === 2; if (g.visible) { g.position.set(0, 0, 0); g.rotation.z = 0 } });
+      hover(deck, 2, N3 ? .42 : .1, N3 ? .8 : -.52, N3 ? -.9 : .5, (N3 ? .72 : 1.02) * s); deck.rotation.set(-.25 + my * .2, .3 + Math.sin(c * .5 + 1) * .22 - fly * 2, -.12);
+      deck.children.forEach((g, i) => { g.visible = i < 4; if (g.visible) { const a = (1.5 - i) * .3; g.position.set(-Math.sin(a) * 1.5, Math.cos(a) * 1.5 - 1.5, i * .03); g.rotation.z = a } });
+      const g1 = hops[N3 ? 0 : 2], g2 = hops[N3 ? 1 : 3], wear = seg(intro, .8, 1), gx = (g1.x + g2.x) / 2;
+      hover(specs, 3, 0, 0, 0, em * (N3 ? .42 : .46)); specs.position.set((gx + g1.out.x * fly * 5) / K, (g1.y + (N3 ? .66 : .34) * em + mix(1.6, 0, calm.matches ? 1 : wear) + fly * 6 - Y) / K, (.2 * em + fly * 5) / K); specs.rotation.set(my * .2 + fly * 2 - (N3 ? .1 : 0), mx * .3, fly * 1.5 + (N3 ? .1 : -.04)); arms.forEach(h => h.rotation.y = 0);
+    }
+
     // DJ: sola synker, UV-siden løftes som et sceneteppe, og fjellet og utstyret kommer opp
     sky.visible = mount.visible = dj > 0; rig.visible = dj > .42;
     wall.material.opacity = .2 * seg(p, -.96, -.6) * (1 - seg(dj, .2, .42)); sun.color.set('#FFFFFF').lerp(dusk, seg(dj, .3, .8));
@@ -647,11 +803,12 @@ async function start() {
     if (document.hidden) { prev = now; return }
     const dt = Math.min(.05, (now - prev) / 1000); prev = now;
     const moving = cur !== (cur = calm.matches ? Math.round(where()) : pos);
-    if (intro < 1) intro = Math.min(1, intro + dt / 1.5);
+    if (intro < 1) intro = Math.min(1, intro + dt / 2);
     mx = mix(mx, tmx, 1 - Math.exp(-dt * 5)); my = mix(my, tmy, 1 - Math.exp(-dt * 5)); slosh = (tmx - mx) * .35;
     // Klarer ikke telefonen 50 bilder i sekundet, tegner vi litt grovere i stedet for å hakke
     if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
-    if (cur > LAST - .4 && !calm.matches) { clock += dt; dirty = true } // spillerne går bare mens du ser dem
+    if ((cur > LAST - .4 || cur < .65) && !calm.matches) { clock += dt; dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
+    for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / .75);
     // Tegn bare når noe har endret seg
     if (!dirty && cur === px0 && intro === 1 && Math.abs(tmx - mx) + Math.abs(tmy - my) < .0006) return;
     dirty = intro < 1; px0 = cur;
@@ -661,8 +818,17 @@ async function start() {
   addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !calm.matches) { tmx = e.clientX / W * 2 - 1; tmy = e.clientY / H * 2 - 1 } }, { passive: true });
   calm.addEventListener('change', () => { intro = 1; tmx = tmy = 0; dirty = true });
   document.getElementById('scene').addEventListener('webglcontextrestored', () => dirty = true);
+  // Bokstavene hopper når du tar på dem, eller drar musa over
+  const poke = e => {
+    if (cur > .15 || intro < 1 || calm.matches) return;
+    const k = 24 * Math.tan(Math.PI / 12) / H, x = (e.clientX - W / 2) * k, y = (H / 2 - e.clientY) * k;
+    hops.forEach((o, i) => { const mid = i === 6 ? 0 : .27 * em; if (o.j === 1 && Math.abs(x - o.x) < .3 * em && Math.abs(y - o.y - mid) < .4 * em) o.j = 0 });
+  };
+  addEventListener('pointerdown', poke, { passive: true }); addEventListener('pointermove', e => { if (e.pointerType === 'mouse') poke(e) }, { passive: true });
   // Tegn hver scene én gang først, så ingenting må lages mens du drar
-  for (const p of [-1, .6, 1, 1.7, 3, 4, 5]) { pose(p); renderer.render(scene, cam) }
+  const wait = intro; intro = 1;
+  for (const p of [-1, .6, .75, 1, 1.7, 3, 4, 5]) { pose(p); renderer.render(scene, cam) }
+  intro = wait;
   root.classList.add('gl'); prev = performance.now();
   requestAnimationFrame(frame);
 }
