@@ -728,7 +728,7 @@ async function start() {
   put(new T.Mesh(new T.TorusGeometry(.034, .009, 8, 24).rotateX(1.25 + Math.PI / 2), new T.MeshStandardMaterial({ color: '#E9BE5A', metalness: 1, roughness: .2 })), .029, .157, .045, popArm.hand);
   const watch = new T.Mesh(new T.CylinderGeometry(.088, .096, .085, 32), ink); watch.position.y = .5; popArm.fore.add(watch); put(new T.Mesh(slab(.1, .1, .02, .03, .008), ink), 0, .5, .095, popArm.fore);
   popArm.hand.rotation.y = .35; shade(me);
-  const poleL = new T.Vector3(-1, -.35, -.2), poleR = new T.Vector3(.75, -1, .1), still = new T.Matrix4();
+  const poleL = new T.Vector3(), poleR = new T.Vector3(.75, -1, .1), still = new T.Matrix4(), hang = new T.Vector3(), over = new T.Vector3(), rest = new T.Vector3(), flatten = new T.Quaternion(), hold = new T.Quaternion(), palm = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(.97, .243, 0), new T.Vector3(.243, -.97, 0), new T.Vector3(0, 0, -1)));
 
   /* ---------- Velkomst: raggan.no i tykke, blanke bokstaver. Formen spores fra skriften, så vi slipper en egen 3D-font ---------- */
   const letters = new T.Group(), hops = []; scene.add(letters);
@@ -987,11 +987,14 @@ async function start() {
       for (let c = 0; c < 6; c++) { const v = on > .5 ? 3 + (c < 2 || c > 3 ? 7 : 4.6) * beat + 3.2 * Math.abs(Math.sin(clock * (5 + Math.min(c, 4) * 1.7) + c)) + hype * 4 : 0; for (let k = 0; k < SEG; k++) leds.setColorAt(c * SEG + k, LED[k >= v ? 3 : k > 11 ? 2 : k > 8 ? 1 : 0]) }
       leds.instanceColor.needsUpdate = true;
       const come = seg(dj, .6, .9), lift = seg(dj, .76, .99), k = mix(.6, 1.04, come), y0 = mix(-1.55, .3, come), wild = 1 + hype * .6;
-      me.visible = come > 0; me.position.set(side(0) * .055 * wild, y0 - .025 - bob(0) * .034 * wild, -.78); me.scale.set(k * (1 + bob(0) * .008), k * (1 - bob(0) * .014), k); me.rotation.set(.04 + bob(.05) * .012, side(.1) * .09, side(.08) * -.035 * wild);
+      me.visible = come > 0; me.position.set(side(0) * .055 * wild, y0 - .025 - bob(0) * .034 * wild, mix(-1.3, -.78, come)); me.scale.set(k * (1 + bob(0) * .008), k * (1 - bob(0) * .014), k); me.rotation.set(.04 + bob(.05) * .012, side(.1) * .09, side(.08) * -.035 * wild);
       head.rotation.set(.1 + bob(.12) * .07 * wild + my * .15, -.16 + side(.25) * .09 + mx * .4, .05 + side(.3) * .06);
-      // Venstre hånd blir liggende på mikseren mens kroppen danser
-      me.updateMatrix(); mixArm.H.set(-.3 * k + side(.4) * .012, -.93 * k + y0, .86 * k - .78).applyMatrix4(still.copy(me.matrix).invert()); reach(mixArm, poleL);
-      popArm.H.set(mix(.45, 1.06, lift) + side(.2) * .05 * lift, mix(-.8, .12, lift) - bob(.18) * (.055 + hype * .06) * lift, mix(.5, .3, lift)); reach(popArm, poleR); popArm.hand.rotation.set(bob(.3) * .13, .35, side(.35) * -.1);
+      // Venstre hånd følger mikseren, ikke kroppen: den løftes over kanten og blir liggende oppå faderne, med albuen over plata
+      me.updateMatrix(); rig.updateMatrix(); still.copy(me.matrix).invert().multiply(rig.matrix); const lay = seg(dj, .8, .98);
+      hang.set(-.74, -.76, -.05); over.set(-.8, 1.5, .8).applyMatrix4(still); rest.set(-.36 + side(.4) * .014, .87, .505).applyMatrix4(still);
+      mixArm.H.lerpVectors(hang, over, lay).lerp(over.lerp(rest, lay), lay); poleL.set(-1, .25, .75).transformDirection(still).lerp(hang.set(-1, 0, -.3), 1 - lay); reach(mixArm, poleL);
+      mixArm.hand.quaternion.identity().slerp(flatten.copy(mixArm.fore.quaternion).invert().multiply(hold.copy(me.quaternion).invert().multiply(rig.quaternion)).multiply(palm), lay); // flat hånd, med fingrene ned mot faderne
+      popArm.H.set(mix(.74, 1.06, lift) + side(.2) * .05 * lift, mix(-.76, .12, lift) - bob(.18) * (.055 + hype * .06) * lift, mix(-.05, .3, lift)); reach(popArm, poleR); popArm.hand.rotation.set(bob(.3) * .13, .35, side(.35) * -.1);
     } else me.visible = false;
     const sway = seg(p, -.6, 0) ; world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
   }
