@@ -509,7 +509,7 @@ async function start() {
   })();
 
   // To CDJ-3000 og en DJM-A9, med knappene der de sitter på ekte. Alt er målt i px fra Pioneers produktbilde (1 px = .55 mm) og skalert ned med S
-  const rig = new T.Group(), jogs = [], waves = [], S = .00251; world.add(rig);
+  const rig = new T.Group(), jogs = [], waves = [], tid = [0, 0], S = .00251; world.add(rig);
   const ink = new T.MeshPhysicalMaterial({ color: '#17151C', roughness: .38, clearcoat: .5 }), steel = new T.MeshStandardMaterial({ color: '#C9C9D2', metalness: 1, roughness: .24 });
   const body = new T.MeshPhysicalMaterial({ color: '#1D1C21', roughness: .36, clearcoat: .6, clearcoatRoughness: .3 }), rim = new T.MeshStandardMaterial({ color: '#8E8E98', metalness: 1, roughness: .32 });
   const lamp = c => new T.MeshBasicMaterial({ color: c, toneMapped: false }), glow = [];
@@ -982,7 +982,7 @@ async function start() {
       const up = seg(dj, .45, .78), open = seg(dj, .66, .97), on = seg(dj, .78, 1) * 1.2;
       rig.position.set(0, mix(-5, -1.3, up), .3); rig.scale.setScalar(narrow ? .765 : .855); rig.rotation.set(mix(-1.5, -.62, up) + my * .1, mx * .16, 0);
       [left, right].forEach((g, i) => { const s = i ? 1 : -1; g.position.set(s * 1.735 * open, 0, -.36 * (1 - open)); g.rotation.set(0, s * -.1 * open, Math.PI) }); // utstyret vender mot DJ-en, så skjermene er nærmest publikum
-      jogs.forEach((g, i) => g.rotation.z = -(clock * .8 + dj * 2) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = clock * BPS / 8 + dj + i * .5);
+      jogs.forEach((g, i) => g.rotation.z = -(tid[i] * .8 + dj * 2) * (i ? .94 : 1)); waves.forEach((m, i) => m.offset.x = tid[i] * BPS / 8 + dj + i * .5);
       glow.forEach(g => g.m.color.copy(g.c).multiplyScalar(mix(.12, 1, seg(on, g.at, g.at + .2))));
       for (let c = 0; c < 6; c++) { const v = on > .5 ? 3 + (c < 2 || c > 3 ? 7 : 4.6) * beat + 3.2 * Math.abs(Math.sin(clock * (5 + Math.min(c, 4) * 1.7) + c)) + hype * 4 : 0; for (let k = 0; k < SEG; k++) leds.setColorAt(c * SEG + k, LED[k >= v ? 3 : k > 11 ? 2 : k > 8 ? 1 : 0]) }
       leds.instanceColor.needsUpdate = true;
@@ -999,6 +999,27 @@ async function start() {
     const sway = seg(p, -.6, 0) ; world.rotation.set(my * .12 * sway, mx * .22 * sway, 0);
   }
 
+  // Scratching: ta tak i en plate med musa. Hver plate har sin egen tid, så bølgeformen på skjermen følger med. fart er 1 i vanlig avspilling
+  const fart = [1, 1], ray = new T.Raycaster(), peker = new T.Vector2(), inn = new T.Matrix4(); let tak = null;
+  const vinkel = (i, x, y) => { // hvor på platen musa er, eller null når den er utenfor og du ikke alt holder
+    ray.setFromCamera(peker.set(x / W * 2 - 1, 1 - y / H * 2), cam); const g = jogs[i], { origin: o, direction: d } = ray.ray.applyMatrix4(inn.copy(g.parent.matrixWorld).invert()), t = (g.position.z - o.z) / d.z;
+    const a = o.x + d.x * t - g.position.x, b = o.y + d.y * t - g.position.y; return tak || Math.hypot(a, b) < 200 ? Math.atan2(b, a) : null;
+  };
+  const finn = e => { if (e.pointerType !== 'mouse' || Math.abs(cur - DJ) > .1 || e.target.closest?.('a,button,dialog')) return null; for (const i of [0, 1]) { const a = vinkel(i, e.clientX, e.clientY); if (a !== null) return { i, a, x: e.clientX, y: e.clientY } } return null };
+  const slipp = () => { if (tak) { fart[tak.i] = tak.v; tak = null; root.style.cursor = '' } };
+  const scratch = dt => {
+    if (tak && Math.abs(cur - DJ) > .1) slipp();
+    if (tak) {
+      const a = vinkel(tak.i, tak.x, tak.y), da = Math.atan2(Math.sin(a - tak.a), Math.cos(a - tak.a)), d = -da / (.8 * (tak.i ? .94 : 1)); tak.a = a; if (da) dirty = true;
+      tid[tak.i] += d; tak.v = mix(tak.v, clamp(d / Math.max(dt, .004), -14, 14), 1 - Math.exp(-dt * 25)); fart[tak.i] = 0;
+    }
+    for (const i of [0, 1]) if (tak?.i !== i) fart[i] = mix(fart[i], 1, 1 - Math.exp(-dt * 4)); // slippes den i fart, spinner den litt videre før den er tilbake i takt
+  };
+  addEventListener('pointerdown', e => { if (e.button === 0 && (tak = finn(e))) { tak.v = 0; root.style.cursor = 'grabbing' } });
+  addEventListener('pointermove', e => { if (tak) { if (e.buttons & 1) { tak.x = e.clientX; tak.y = e.clientY } else slipp() } else if (e.pointerType === 'mouse') root.style.cursor = finn(e) ? 'grab' : '' }, { passive: true });
+  for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, slipp);
+  addEventListener('selectstart', e => { if (tak) e.preventDefault() });
+
   let cur = where(), prev = performance.now(), px0 = cur, slow = .014;
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1012,7 +1033,8 @@ async function start() {
     if (moving && !coarse && (slow = mix(slow, dt, .06)) > .02) { coarse = true; resize() }
     hype = mix(hype, party, 1 - Math.exp(-dt * 4));
     if (shift !== alle) { shift = calm.matches || Math.abs(alle - shift) < .001 ? alle : mix(shift, alle, 1 - Math.exp(-dt * 6)); dirty = true } // på mobil viker Jeppe til høyre for den åpne listen
-    if (cur < 1.65 && !calm.matches) { clock += dt * (1 + hype * .5); dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
+    if (cur < 1.65 && !calm.matches) { const d = dt * (1 + hype * .5); clock += d; tid[0] += d * fart[0]; tid[1] += d * fart[1]; dirty = true } // velkomsten og DJ-en lever bare mens du ser dem
+    scratch(dt);
     for (const o of hops) if (o.j < 1) o.j = Math.min(1, o.j + dt / 1.1);
     // Tegn bare når noe har endret seg
     if (!dirty && cur === px0 && intro === 1 && Math.abs(tmx - mx) + Math.abs(tmy - my) < .0006) return;

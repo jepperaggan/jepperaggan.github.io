@@ -95,7 +95,7 @@ nav a[aria-current]::before{height:28px;background:currentColor}
   nav a[aria-current]::before{height:10px;width:28px}
   #dj .foot::before{width:62vw;background:linear-gradient(90deg,var(--dis) 48%,transparent)}#gigs.alle{width:60%}#gigs i{width:1.9em}
   /* Stedet står under datoen, ikke over figuren */
-  #gigs button{--f:min(calc(46cqh/var(--n,15)),17px);display:grid;grid-template-columns:auto 1fr;gap:3px .5em;text-align:left}#gigs b{min-width:0}#gigs span{grid-column:2;font-size:.7em}#gigs em{min-width:0;margin-right:.35em}
+  #gigs button{--f:min(calc(46cqh/var(--n,15)),17px);display:grid;grid-template-columns:auto 1fr;gap:3px .5em;text-align:left}#gigs b{min-width:0}#gigs span{grid-column:2;font-size:.7em}#gigs em{min-width:0;margin-right:.35em}#gigs em:empty{display:none}
   #gigs:not(.alle){height:calc(var(--n,15)*44px)}#gigs:not(.alle) button{--f:min(20px,5.6vw)}
   #dj .go{align-self:stretch;flex-wrap:nowrap;gap:8px}#dj .btn{flex:1 1 0;font-size:min(16px,4vw);padding:0 6px;min-height:52px}#dj .btn.line:not(.ig){flex-grow:1.6}#dj .ig{flex:none;width:52px}
 }
@@ -108,7 +108,7 @@ nav a[aria-current]::before{height:28px;background:currentColor}
   .page :is(h1,h2){font-size:min(calc((100vw - 2*var(--pad))/var(--k)),22svh)}
   .foot p{max-width:36ch}.foot p+p{margin-top:4px}.small{font-size:14px}.btn{min-height:46px;padding:0 20px;font-size:16px}
   #dj .foot{margin-top:6px;gap:8px}#dj .btn{min-height:40px;font-size:14px}#dj .ig{width:40px}#dj .ig svg{width:20px}
-  #gigs.alle{display:grid;grid-auto-flow:column;grid-template-rows:repeat(8,1fr);justify-content:start;gap:0 26px;width:auto;align-self:stretch}#gigs.alle button{--f:14px}#gigs.alle b{min-width:0}#gigs.alle i,#gigs.alle button:not(.on) span{display:none}
+  #gigs.alle{display:grid;grid-auto-flow:column;grid-template-rows:repeat(9,1fr);justify-content:start;gap:0 26px;width:auto;align-self:stretch}#gigs.alle button{--f:14px}#gigs.alle b{min-width:0}#gigs.alle i,#gigs.alle button:not(.on) span{display:none}
   #gigs:not(.alle){height:calc(var(--n,15)*30px)}#gigs:not(.alle) button{--f:17px}#mer{min-height:32px;margin-top:-6px;font-size:14px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-snap-type:none}.btn,nav a::before,header,nav{transition:none}#gigs *{transition:none!important;animation:none!important}.btn:hover,.btn:active{transform:none}}
@@ -124,11 +124,13 @@ nav a[aria-current]::before{height:28px;background:currentColor}
     <div class="foot">
       <!-- Én linje per kveld. Datoer som er passert, skjules av forside.js, og bare de tre neste vises til du trykker «Se mer». -->
       <ol id="gigs" aria-label="Spilledatoer">
+        <li data-dato="2026-12-28"><button type="button"><i>man</i> <b>28. desember</b> <span><em></em> Skarsnuten</span></button></li>
         <li data-dato="2026-12-30"><button type="button"><i>ons</i> <b>30. desember</b> <span><em>22–01</em> Boiler Arena, Stavkroa</span></button></li>
         <li data-dato="2027-01-15"><button type="button"><i>fre</i> <b>15. januar</b> <span><em>21–sent</em> Skarsnuten</span></button></li>
         <li data-dato="2027-01-16"><button type="button"><i>lør</i> <b>16. januar</b> <span><em>14–18</em> Skarsnuten</span></button></li>
         <li data-dato="2027-01-22"><button type="button"><i>fre</i> <b>22. januar</b> <span><em>21–sent</em> Skarsnuten</span></button></li>
         <li data-dato="2027-01-23"><button type="button"><i>lør</i> <b>23. januar</b> <span><em>14–18</em> Skarsnuten</span></button></li>
+        <li data-dato="2027-01-30"><button type="button"><i>lør</i> <b>30. januar</b> <span><em></em> Skarsnuten</span></button></li>
         <li data-dato="2027-02-19"><button type="button"><i>fre</i> <b>19. februar</b> <span><em>22–02:30</em> Stavkroa</span></button></li>
         <li data-dato="2027-02-26"><button type="button"><i>fre</i> <b>26. februar</b> <span><em>21–sent</em> Skarsnuten</span></button></li>
         <li data-dato="2027-02-27"><button type="button"><i>lør</i> <b>27. februar</b> <span><em>14–18</em> Skarsnuten</span></button></li>
